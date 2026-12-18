@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PacerPro</title>
+<meta name="description" content="Carreras populares, liebres, fotógrafos y ayudantes en la misma línea de salida.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="landing" hidden>
+ <section class="hero band">
+  <div class="wrap">
+   <div>
+    <div class="logo"><span class="bibmark">PP</span></div>
+    <h1>PacerPro</h1>
+    <p>Carreras populares, liebres, fotógrafos y ayudantes en la misma línea de salida.</p>
+    <div class="row"><button class="go" data-href="#entrar">Iniciar sesión</button></div>
+   </div>
+   <svg class="track" viewBox="0 0 640 420" role="img" aria-label="Curva de una pista de atletismo con cuatro calles numeradas y la línea de meta"><g id="trackG"></g></svg>
+  </div>
+ </section>
+ <section class="lanes band">
+  <div class="wrap">
+   <div class="lane"><span class="num">1</span><div><h2>Carreras</h2><p>Carreras de ruta, pista y trail: publica las liebres que necesitas y elige entre corredores con la marca comprobada.</p></div><button data-href="#registro-carrera">Registrar mi carrera</button></div>
+   <div class="lane"><span class="num">2</span><div><h2>Corredores</h2><p>Haz de liebre en carreras populares con tu marca verificada en Strava y cobra por ello.</p></div><button data-href="#registro-corredor">Registrarme como corredor</button></div>
+   <div class="lane"><span class="num">3</span><div><h2>Fotógrafos</h2><p>Consigue encargos para cubrir la salida, el recorrido y la meta de carreras cerca de ti. Próximamente.</p></div><button data-href="/demo">Ver prototipo</button></div>
+   <div class="lane"><span class="num">4</span><div><h2>Ayudantes</h2><p>Apúntate a avituallamientos, guardarropa o control de paso y vive la carrera desde dentro. Próximamente.</p></div><button data-href="/demo">Ver prototipo</button></div>
+  </div>
+ </section>
+</div>
+
+<div id="app" hidden>
+ <header class="band">
+  <div class="wrap">
+   <div class="top">
+    <a href="#" class="home" style="text-decoration:none;color:#fff;display:flex;align-items:center;gap:10px;font-size:24px;font-weight:850;font-stretch:115%"><span class="bibmark">PP</span>PacerPro</a>
+    <div class="roles" id="who"></div>
+   </div>
+   <nav id="nav"></nav>
+  </div>
+ </header>
+ <main class="band"><div class="wrap" id="view"></div></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>

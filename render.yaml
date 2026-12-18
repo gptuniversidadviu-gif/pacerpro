@@ -1,14 +1,35 @@
 services:
   - type: web
     name: pacerpro
-    runtime: static
-    buildCommand: ""
-    staticPublishPath: .
-    headers:
-      - path: /*
-        name: Cache-Control
-        value: public, max-age=300
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/me
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pacerpro-db
+          property: connectionString
+      # URL pública del servicio (sin barra final), p. ej. https://pacerpro.onrender.com
+      - key: BASE_URL
+        sync: false
+      # Claves de la app de Strava (https://www.strava.com/settings/api). Sin ellas, Strava funciona en modo demostración.
+      - key: STRAVA_CLIENT_ID
+        sync: false
+      - key: STRAVA_CLIENT_SECRET
+        sync: false
+      # Correos (separados por comas) de las cuentas que pueden verificar carreras a mano.
+      - key: ADMIN_EMAILS
+        sync: false
+      # Opcional: clave de Resend para enviar los códigos por correo. Sin ella se escriben en el log.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+databases:
+  - name: pacerpro-db
+    plan: free
