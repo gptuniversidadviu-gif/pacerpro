@@ -41,6 +41,18 @@ Pruebas: `TEST_DATABASE_URL=postgres://.../pacerpro_test npm test` (borra esa ba
 
 Las apps nuevas de Strava solo admiten a su propio dueño hasta que Strava las revisa: hay que pedir la revisión antes de abrir a más corredores.
 
+## Suscripción mensual (Stripe)
+
+Carreras y corredores pagan una suscripción mensual (2 € por defecto; se cambia con `RACE_MONTHLY_CENTS` y `RUNNER_MONTHLY_CENTS`).
+- Sin suscripción activa una carrera no puede publicar ofertas, y sus ofertas dejan de verse. Un corredor no puede solicitar puestos.
+- El pago se hace en Stripe Checkout; para cambiar la tarjeta o cancelar se usa el portal de cliente de Stripe.
+- Sin `STRIPE_SECRET_KEY` funciona en modo demostración: el botón activa la suscripción sin cobrar.
+
+Para activarlo:
+1. Crea la cuenta en https://dashboard.stripe.com y copia la clave secreta (`sk_test_...` para pruebas, `sk_live_...` para cobrar de verdad) en `STRIPE_SECRET_KEY`. Pon también `BASE_URL`.
+2. En *Developers > Webhooks* añade el endpoint `https://TU-DOMINIO/api/billing/webhook` con los eventos `checkout.session.completed` y `customer.subscription.created`, `.updated`, `.deleted`, `.paused` y `.resumed`. Copia su secreto (`whsec_...`) en `STRIPE_WEBHOOK_SECRET`.
+3. En *Settings > Billing > Customer portal* guarda la configuración del portal (permitir cancelar y cambiar tarjeta).
+
 ## Publicar en Render
 
 `render.yaml` crea un servicio web Node y una base de datos PostgreSQL. En Render: **New > Blueprint**, elige este repositorio y rellena las variables que pide. La base de datos gratuita de Render caduca a los 30 días: para producción, pásala a un plan de pago.

@@ -29,8 +29,8 @@ async function refresh() { ME = await api('/me'); }
 const route = () => { const [r, q] = location.hash.slice(1).split('?'); return { r: r || '', q: new URLSearchParams(q || '') }; };
 
 const TABS = {
-  race: [['verificacion', 'Verificación'], ['ofertas', 'Mis ofertas'], ['publicar', 'Publicar oferta']],
-  runner: [['ofertas', 'Ofertas de liebre'], ['solicitudes', 'Mis solicitudes'], ['perfil', 'Mi perfil y Strava']],
+  race: [['verificacion', 'Verificación'], ['ofertas', 'Mis ofertas'], ['publicar', 'Publicar oferta'], ['suscripcion', 'Suscripción']],
+  runner: [['ofertas', 'Ofertas de liebre'], ['solicitudes', 'Mis solicitudes'], ['perfil', 'Mi perfil y Strava'], ['suscripcion', 'Suscripción']],
   admin: [['admin', 'Carreras por revisar']],
 };
 
@@ -56,7 +56,18 @@ async function render() {
   if (tab === 'publicar') pubPreview();
   const s = q.get('strava');
   if (s) { toast(STRAVA_MSG[s] || 'Strava: ' + s); history.replaceState(null, '', '#' + tab); }
+  const p = q.get('pago');
+  if (p) { toast(PAGO_MSG[p] || p); history.replaceState(null, '', '#' + tab); }
 }
+
+const PAGO_MSG = {
+  ok: '¡Suscripción activada! Gracias.',
+  cancelado: 'Has cancelado el pago. Tu suscripción no se ha activado.',
+  pendiente: 'Estamos confirmando el pago con Stripe. Recarga en unos segundos.',
+};
+const eur = (c) => (c / 100).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: c % 100 ? 2 : 0 });
+const subOn = () => Boolean(ME.subscription?.active);
+const subBanner = (what) => subOn() ? '' : `<div class="banner">Para ${what} necesitas la suscripción de ${eur(ME.subscription.priceCents)} al mes. <a href="#suscripcion">Activar suscripción</a></div>`;
 
 const STRAVA_MSG = {
   ok: 'Strava conectado y carreras importadas.',
@@ -151,8 +162,9 @@ VIEWS.ofertas = async () => (ME.user.role === 'race' ? raceOffers() : runnerOffe
 
 async function raceOffers() {
   const { offers } = await api('/race/offers');
-  if (!offers.length) return `<h2>Mis ofertas</h2><div class="empty">Todavía no has publicado ofertas.<br><br><button data-href="#publicar">Publicar oferta</button></div>`;
-  return `<h2>Mis ofertas</h2><div class="cards">${offers.map((o) => `<article class="card">
+  const warn = subOn() ? '' : `<div class="banner">Tu suscripción no está activa: los corredores no ven tus ofertas. <a href="#suscripcion">Activar suscripción</a></div>`;
+  if (!offers.length) return `<h2>Mis ofertas</h2>${warn}<div class="empty">Todavía no has publicado ofertas.<br><br><button data-href="#publicar">Publicar oferta</button></div>`;
+  return `<h2>Mis ofertas</h2>${warn}<div class="cards">${offers.map((o) => `<article class="card">
    <div class="pace"><div class="bib"><span>${esc(dname(o))}</span><b>${ft(o.target_s)}</b></div>
    <div><h3>Liebre de ${ft(o.target_s)}</h3><div class="meta">${o.filled}/${o.spots} plazas cubiertas · ${pl(o.applicants.length, 'solicitud', 'solicitudes')}</div></div></div>
    ${tags(o)}
@@ -174,7 +186,7 @@ VIEWS.publicar = async () => {
   const dist = trail
     ? `${field('km', 'Distancia (km)', 'type="number" min="3" max="200" step="0.1" value="21" required')}${field('dplus', 'Desnivel positivo (m)', 'type="number" min="0" step="10" value="1000"')}`
     : `<div class="f"><label for="distance">Distancia</label><select id="distance" name="distance">${r.distances.map((d) => `<option value="${d}">${esc(D()[d].name)}</option>`).join('')}</select></div>`;
-  return `<div class="split"><section><h2>Publicar oferta de liebre</h2><p class="meta">${esc(r.name)} · ${fdate(r.date)}</p>
+  return `<div class="split"><section><h2>Publicar oferta de liebre</h2><p class="meta">${esc(r.name)} · ${fdate(r.date)}</p>${subBanner('publicar ofertas')}
    <form data-form="offer"><div class="grid2">${dist}
     ${field('target', 'Tiempo objetivo de la liebre', 'placeholder="40:00 o 1:30:00" value="' + (trail ? '2:30:00' : '40:00') + '" required')}
     ${field('margin', 'Margen extra exigido (segundos)', 'type="number" min="0" step="15" value="0"')}
@@ -207,13 +219,13 @@ function parseTime(v) { const p = String(v).trim().split(':'); if (!p.length || 
 
 async function runnerOffers() {
   const { offers } = await api('/offers');
-  const warn = ME.runner.connected ? '' : `<div class="banner">Conecta tu Strava en <a href="#perfil">Mi perfil</a> para poder solicitar.</div>`;
+  const warn = (ME.runner.connected ? '' : `<div class="banner">Conecta tu Strava en <a href="#perfil">Mi perfil</a> para poder solicitar.</div>`) + subBanner('solicitar puestos');
   if (!offers.length) return `<h2>Se busca liebre</h2>${warn}<div class="empty">No hay ofertas abiertas ahora mismo.</div>`;
   return `<h2>Se busca liebre</h2>${warn}<div class="cards">${offers.map((o) => {
     let foot;
     if (o.application) foot = `<div class="st ${o.application.status === 'elegida' ? 'ok' : ''}">Solicitud enviada: ${esc(o.application.status)}</div>`;
     else if (o.filled >= o.spots) foot = '<div class="st">Plazas cubiertas</div>';
-    else foot = `<div class="st ${o.eligible ? 'ok' : 'no'}">${esc(o.why)}</div>${o.eligible ? `<div class="f"><label for="m${o.id}">Mensaje para la organización (opcional)</label><textarea id="m${o.id}" rows="2"></textarea></div>` : ''}<button data-apply="${o.id}" ${o.eligible ? '' : 'disabled'}>Solicitar puesto</button>`;
+    else foot = `<div class="st ${o.eligible ? 'ok' : 'no'}">${esc(o.why)}</div>${o.eligible ? `<div class="f"><label for="m${o.id}">Mensaje para la organización (opcional)</label><textarea id="m${o.id}" rows="2"></textarea></div>` : ''}<button data-apply="${o.id}" ${o.eligible && subOn() ? '' : 'disabled'}>Solicitar puesto</button>`;
     return `<article class="card"><div class="pace"><div class="bib"><span>${esc(dname(o))}</span><b>${ft(o.target_s)}</b></div>
      <div><h3>${esc(o.race_name)}</h3><div class="meta">${esc(MOD()[o.modality].name)} · ${esc(o.city)} · ${fdate(o.race_date)}</div></div></div>
      <div class="meta">${pl(o.spots, 'plaza', 'plazas')} · ${pl(o.applied, 'solicitud', 'solicitudes')}${o.margin_s ? ` · exige ${ft(o.target_s - o.margin_s)} o menos` : ''}</div>
@@ -248,6 +260,31 @@ VIEWS.perfil = async () => {
     <div class="how"><div><h3>1. Tu cuenta</h3><p>El enlace que diste al registrarte tiene que ser la misma cuenta que autorizas en Strava.</p></div>
     <div><h3>2. Carreras válidas</h3><p>Actividades de tipo Carrera del último año. En ruta y pista, de la misma distancia (de -2 % a +5 % por el GPS). En trail, por ritmo por km esfuerzo.</p></div>
     <div><h3>3. Regla</h3><p>Si tu mejor marca es igual o mejor que la que pide la oferta, puedes solicitar.</p></div></div></section></div>`;
+};
+
+// ---------------- Suscripción ----------------
+
+VIEWS.suscripcion = async () => {
+  const s = ME.subscription, race = ME.user.role === 'race', demo = !ME.config.billingConfigured;
+  const perks = race
+    ? ['Publica todas las ofertas de liebre que necesites.', 'Tus ofertas se muestran a los corredores mientras la suscripción esté activa.', 'Recibe solicitudes de corredores con la marca comprobada en Strava.']
+    : ['Solicita todos los puestos de liebre que quieras.', 'Comprobamos tu marca con Strava para cada oferta.', 'Cobra lo que ofrece cada carrera (hotel, dinero, dorsal…).'];
+  const STATUS = { active: 'Activa', trialing: 'En periodo de prueba', past_due: 'Pago pendiente', unpaid: 'Impagada', canceled: 'Cancelada', incomplete: 'Pago sin completar', incomplete_expired: 'Caducada', paused: 'En pausa', none: 'Sin suscripción' };
+  let box;
+  if (s.active) {
+    const until = s.currentPeriodEnd ? fdate(s.currentPeriodEnd) : '';
+    box = `<div class="st ok">Suscripción activa${s.demo ? ' (demostración, sin cobro)' : ''}.${until ? (s.cancelAtPeriodEnd ? ` Se cancela el ${until}.` : ` Próxima renovación: ${until}.`) : ''}</div>
+     <div class="row" style="margin-top:14px"><button class="ghost" data-portal>${demo ? 'Cancelar suscripción (demostración)' : 'Gestionar pago o cancelar'}</button></div>`;
+  } else {
+    box = `${s.status !== 'none' ? `<div class="st no">Estado: ${esc(STATUS[s.status] || s.status)}</div>` : ''}
+     <div class="row" style="margin-top:14px"><button data-subscribe>${demo ? 'Activar (demostración)' : `Suscribirme por ${eur(s.priceCents)} al mes`}</button>
+     ${s.status !== 'none' && !s.demo && !demo ? '<button class="ghost" data-portal>Ver mis pagos</button>' : ''}</div>
+     ${demo ? '<p class="note">El servidor aún no tiene las claves de Stripe, así que la suscripción se activa sin cobrar para poder probar.</p>' : '<p class="note">El pago se hace en Stripe. Puedes cancelar cuando quieras desde aquí.</p>'}`;
+  }
+  return `<div class="split"><section><h2>Suscripción ${race ? 'para carreras' : 'para corredores'}</h2>
+   <div class="pace"><div class="bib"><span>al mes</span><b>${eur(s.priceCents)}</b></div><div><h3>${race ? 'PacerPro Carreras' : 'PacerPro Corredores'}</h3><div class="meta">Pago mensual, sin permanencia.</div></div></div>
+   ${box}</section>
+   <section class="panel"><h3>Qué incluye</h3><ul>${perks.map((p) => `<li>${p}</li>`).join('')}</ul></section></div>`;
 };
 
 // ---------------- Administración ----------------
@@ -304,6 +341,16 @@ const CLICK = {
   async demo() { await api('/strava/demo', { body: { level: Number($('lvl').value) } }); await refresh(); render(); toast('Strava simulado: carreras importadas.'); },
   async sync() { const r = await api('/strava/sync', { method: 'POST' }); await refresh(); render(); toast(`Actualizado: ${pl(r.races, 'carrera', 'carreras')}.`); },
   async disc() { await api('/strava/disconnect', { method: 'POST' }); await refresh(); render(); toast('Strava desconectado y tus carreras borradas de PacerPro.'); },
+  async subscribe() {
+    const r = await api('/billing/checkout', { method: 'POST' });
+    if (r.url) { location.href = r.url; return; }
+    await refresh(); render(); toast('Suscripción activada (demostración).');
+  },
+  async portal() {
+    const r = await api('/billing/portal', { method: 'POST' });
+    if (r.url) { location.href = r.url; return; }
+    await refresh(); render(); toast('Suscripción cancelada (demostración).');
+  },
   async apply(el) { const m = $('m' + el.dataset.apply); await api(`/offers/${el.dataset.apply}/apply`, { body: { message: m ? m.value : '' } }); render(); toast('Solicitud enviada.'); },
   async withdraw(el) { await api(`/applications/${el.dataset.withdraw}`, { method: 'DELETE' }); render(); },
   async review(el) {

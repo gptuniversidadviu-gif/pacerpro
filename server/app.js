@@ -4,12 +4,23 @@ const express = require('express');
 const db = require('./db');
 const auth = require('./auth');
 const strava = require('./strava');
+const billing = require('./billing');
 const { sendMail } = require('./mailer');
 const { checkWebsite } = require('./sitecheck');
 const R = require('./rules');
 
 const app = express();
 app.set('trust proxy', 1);
+
+// Webhook de Stripe: necesita el cuerpo sin procesar para comprobar la firma, así que va antes de express.json.
+app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const raw = req.body.toString('utf8');
+  if (!secret || !billing.verifyWebhook(raw, req.headers['stripe-signature'], secret)) return res.status(400).json({ error: 'Firma no válida.' });
+  try { await billing.handleEvent(JSON.parse(raw)); res.json({ received: true }); }
+  catch (e) { console.error('[stripe] webhook', e); res.status(500).json({ error: 'Error procesando el evento.' }); }
+});
+
 app.use(express.json({ limit: '50kb' }));
 app.use(auth.loadUser);
 
@@ -155,10 +166,11 @@ const raceView = (r) => r && {
 
 app.get('/api/me', h(async (req, res) => {
   const u = req.user;
-  const config = { stravaConfigured: strava.configured(), modalities: R.MODALITIES, distances: R.DISTANCES };
+  const config = { stravaConfigured: strava.configured(), billingConfigured: billing.configured(), prices: billing.prices(), modalities: R.MODALITIES, distances: R.DISTANCES };
   if (!u) return res.json({ user: null, config });
   const user = { id: u.id, role: u.role, name: u.name, username: u.username, email: u.email, emailVerified: u.email_verified, admin: auth.isAdmin(u) };
   const out = { user, config };
+  if (u.role === 'race' || u.role === 'runner') out.subscription = billing.subView(await billing.getSub(u.id), u.role);
   if (u.role === 'race') {
     const race = await db.one('SELECT * FROM races WHERE user_id = $1', [u.id]);
     out.race = raceView(race);
@@ -217,6 +229,7 @@ function offerFromBody(b, race) {
 app.post('/api/race/offers', auth.requireRole('race'), h(async (req, res) => {
   const race = await myRace(req.user);
   if (race.status !== 'verificada') throw new Bad('Tu carrera tiene que estar verificada para publicar ofertas.', 403);
+  await needSubscription(req.user, 'publicar ofertas');
   const o = offerFromBody(req.body, race);
   const row = await db.one(`INSERT INTO offers (race_id, distance, km, dplus, target_s, margin_s, spots, nights, eur, extras, notes)
                             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
@@ -324,7 +337,9 @@ const PUBLIC_OFFERS = `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.r
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status = 'elegida') AS filled,
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id) AS applied
   FROM offers o JOIN races r ON r.id = o.race_id
-  WHERE o.active AND r.status = 'verificada' AND r.race_date >= current_date`;
+  JOIN subscriptions s ON s.user_id = r.user_id
+  WHERE o.active AND r.status = 'verificada' AND r.race_date >= current_date
+    AND s.status IN ('active', 'trialing') AND (s.current_period_end IS NULL OR s.current_period_end > now())`;
 
 app.get('/api/offers', auth.requireRole('runner'), h(async (req, res) => {
   const runner = await myRunner(req.user);
@@ -345,6 +360,7 @@ app.post('/api/offers/:id/apply', auth.requireRole('runner'), h(async (req, res)
   const o = await db.one(PUBLIC_OFFERS + ' AND o.id = $1', [int(req.params.id, 0, 2e9)]);
   if (!o) throw new Bad('La oferta ya no está disponible.', 404);
   need(runner.strava_athlete_id, 'Conecta tu Strava para poder solicitar.');
+  await needSubscription(req.user, 'solicitar puestos');
   need(o.filled < o.spots, 'Las plazas ya están cubiertas.');
   const e = R.eligibility(await myResults(req.user), o);
   need(e.ok, e.why);
@@ -364,6 +380,33 @@ app.get('/api/applications', auth.requireRole('runner'), h(async (req, res) => {
 app.delete('/api/applications/:id', auth.requireRole('runner'), h(async (req, res) => {
   await db.q("DELETE FROM applications WHERE id = $1 AND user_id = $2 AND status = 'pendiente'", [int(req.params.id, 0, 2e9), req.user.id]);
   res.json({ ok: true });
+}));
+
+// ---------------- Suscripción ----------------
+
+async function needSubscription(user, what) {
+  if (!(await billing.hasActive(user.id))) throw new Bad(`Necesitas una suscripción activa para ${what}. Actívala en "Suscripción".`, 402);
+}
+
+const subscriber = auth.requireRole('race', 'runner');
+
+app.post('/api/billing/checkout', subscriber, auth.rateLimit({ windowMs: 15 * 60e3, max: 10 }), h(async (req, res) => {
+  if (await billing.hasActive(req.user.id)) throw new Bad('Ya tienes una suscripción activa.');
+  if (!billing.configured()) { await billing.demoSubscribe(req.user.id); return res.json({ ok: true, demo: true }); }
+  res.json({ url: await billing.checkoutUrl(req.user) });
+}));
+
+app.get('/api/billing/return', subscriber, h(async (req, res) => {
+  let ok = false;
+  try { ok = billing.configured() && await billing.confirmCheckout(String(req.query.session_id || ''), req.user); } catch (e) { console.error(e); }
+  res.redirect('/#suscripcion?pago=' + (ok ? 'ok' : 'pendiente'));
+}));
+
+app.post('/api/billing/portal', subscriber, h(async (req, res) => {
+  if (!billing.configured()) { await billing.demoCancel(req.user.id); return res.json({ ok: true, demo: true }); }
+  const url = await billing.portalUrl(req.user);
+  if (!url) throw new Bad('Todavía no tienes una suscripción de pago.');
+  res.json({ url });
 }));
 
 // ---------------- Administración ----------------

@@ -29,6 +29,17 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+      # Stripe (https://dashboard.stripe.com/apikeys). Sin STRIPE_SECRET_KEY la suscripción funciona en modo demostración, sin cobrar.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      # Secreto del webhook (whsec_...) del endpoint https://TU-DOMINIO/api/billing/webhook
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # Precio mensual en céntimos (200 = 2 €).
+      - key: RACE_MONTHLY_CENTS
+        value: "200"
+      - key: RUNNER_MONTHLY_CENTS
+        value: "200"
 
 databases:
   - name: pacerpro-db

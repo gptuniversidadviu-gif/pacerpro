@@ -54,6 +54,17 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   // Web: simulamos que ya está comprobada y relanzamos la verificación automática al confirmar el correo otra vez.
   await db.q("UPDATE races SET web_verified = TRUE, status = 'verificada'");
 
+  // Sin suscripción no se puede publicar.
+  r = await race('/race/offers', { distance: '10K', target: '40:00', spots: 1, eur: 80 });
+  assert.equal(r.status, 402);
+  r = await race('/me');
+  assert.equal(r.body.subscription.active, false);
+  assert.equal(r.body.subscription.priceCents, 200);
+  r = await race('/billing/checkout', {});
+  assert.equal(r.status, 200); assert.ok(r.body.demo);
+  assert.equal((await race('/me')).body.subscription.active, true);
+  assert.equal((await race('/billing/checkout', {})).status, 400);
+
   r = await race('/race/offers', { distance: '10K', target: '40:00', spots: 1, eur: 80 });
   assert.equal(r.status, 201);
 
@@ -73,11 +84,14 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   r = await runner('/offers');
   assert.equal(r.body.offers[0].eligible, true, r.body.offers[0].why);
   const offerId = r.body.offers[0].id;
+  assert.equal((await runner(`/offers/${offerId}/apply`, { message: 'Hola' })).status, 402); // sin suscripción
+  assert.equal((await runner('/billing/checkout', {})).status, 200);
   assert.equal((await runner(`/offers/${offerId}/apply`, { message: 'Hola' })).status, 201);
 
   // Quien no da la marca no puede solicitar.
   assert.equal((await other('/strava/demo', { level: 48 })).status, 409); // misma cuenta de Strava que Lucía
   assert.equal((await slow('/strava/demo', { level: 48 })).status, 200);
+  await slow('/billing/checkout', {});
   r = await slow(`/offers/${offerId}/apply`, {});
   assert.equal(r.status, 400); assert.match(r.body.error, /se pide/);
 
@@ -89,6 +103,25 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   assert.equal((await race(`/race/applications/${apl.id}/pick`, {})).status, 200);
   r = await runner('/applications');
   assert.equal(r.body.applications[0].status, 'elegida');
+
+  // Si la carrera cancela la suscripción, sus ofertas dejan de verse.
+  assert.equal((await race('/billing/portal', {})).status, 200);
+  assert.equal((await runner('/offers')).body.offers.length, 0);
+  await race('/billing/checkout', {});
+  assert.equal((await runner('/offers')).body.offers.length, 1);
+
+  // Webhook de Stripe: sin firma válida se rechaza.
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+  const hook = await fetch(base + '/billing/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': 't=1,v1=00' }, body: '{}' });
+  assert.equal(hook.status, 400);
+  const sub = { id: 'sub_1', status: 'active', customer: 'cus_1', metadata: { user_id: String((await db.one("SELECT id FROM users WHERE username='lucia'")).id) }, items: { data: [{ current_period_end: Math.floor(Date.now() / 1000) + 30 * 86400 }] } };
+  const payload = JSON.stringify({ type: 'customer.subscription.updated', data: { object: sub } });
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = require('crypto').createHmac('sha256', 'whsec_test').update(`${ts}.${payload}`).digest('hex');
+  const ok = await fetch(base + '/billing/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': `t=${ts},v1=${sig}` }, body: payload });
+  assert.equal(ok.status, 200);
+  r = await runner('/me');
+  assert.equal(r.body.subscription.active, true); assert.equal(r.body.subscription.demo, false); assert.ok(r.body.subscription.currentPeriodEnd);
 
   // Un corredor no puede tocar las rutas de carrera.
   assert.equal((await runner('/race/offers')).status, 403);

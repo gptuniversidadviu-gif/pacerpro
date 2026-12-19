@@ -94,3 +94,15 @@ CREATE TABLE IF NOT EXISTS applications (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (offer_id, user_id)
 );
+
+-- Suscripción mensual (una por cuenta). Se actualiza con los webhooks de Stripe.
+CREATE TABLE IF NOT EXISTS subscriptions (
+  user_id                INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  status                 TEXT NOT NULL,          -- active, trialing, past_due, canceled, incomplete...
+  stripe_customer_id     TEXT,
+  stripe_subscription_id TEXT UNIQUE,
+  current_period_end     TIMESTAMPTZ,
+  cancel_at_period_end   BOOLEAN NOT NULL DEFAULT FALSE,
+  demo                   BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
