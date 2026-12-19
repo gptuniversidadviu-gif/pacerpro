@@ -22,7 +22,7 @@ test('verifyWebhook comprueba firma y antigüedad', () => {
 
 test('precios por defecto y configurables', () => {
   delete process.env.RACE_MONTHLY_CENTS; process.env.RUNNER_MONTHLY_CENTS = '350';
-  assert.deepEqual(billing.prices(), { race: 200, runner: 350 });
+  assert.deepEqual(billing.prices(), { race: 1000, runner: 350 });
   delete process.env.RUNNER_MONTHLY_CENTS;
 });
 
@@ -31,4 +31,17 @@ test('isActive', () => {
   assert.ok(!billing.isActive({ status: 'past_due' }));
   assert.ok(!billing.isActive({ status: 'active', current_period_end: new Date(Date.now() - 1000) }));
   assert.ok(!billing.isActive(null));
+});
+
+test('periodo gratis configurable', () => {
+  const created_at = new Date(Date.now() - 100 * 86400e3);
+  assert.equal(billing.trialDays('race'), 365);
+  assert.equal(billing.trialDays('runner'), 0);
+  assert.ok(billing.inTrial({ role: 'race', created_at }));
+  assert.ok(!billing.inTrial({ role: 'runner', created_at }));
+  process.env.RACE_TRIAL_DAYS = '30';
+  assert.ok(!billing.inTrial({ role: 'race', created_at }));
+  process.env.RUNNER_TRIAL_DAYS = '180';
+  assert.ok(billing.inTrial({ role: 'runner', created_at }));
+  delete process.env.RACE_TRIAL_DAYS; delete process.env.RUNNER_TRIAL_DAYS;
 });

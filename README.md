@@ -43,7 +43,8 @@ Las apps nuevas de Strava solo admiten a su propio dueño hasta que Strava las r
 
 ## Suscripción mensual (Stripe)
 
-Carreras y corredores pagan una suscripción mensual (2 € por defecto; se cambia con `RACE_MONTHLY_CENTS` y `RUNNER_MONTHLY_CENTS`).
+Carreras y corredores pagan una suscripción mensual: 10 € las carreras y 2 € los corredores (se cambia con `RACE_MONTHLY_CENTS` y `RUNNER_MONTHLY_CENTS`, en céntimos).
+- Periodo gratis desde que se crea la cuenta, sin pedir tarjeta: 365 días para carreras y ninguno para corredores (`RACE_TRIAL_DAYS` y `RUNNER_TRIAL_DAYS`). Si se suscriben antes de que acabe, Stripe no cobra hasta el final del periodo gratis.
 - Sin suscripción activa una carrera no puede publicar ofertas, y sus ofertas dejan de verse. Un corredor no puede solicitar puestos.
 - El pago se hace en Stripe Checkout; para cambiar la tarjeta o cancelar se usa el portal de cliente de Stripe.
 - Sin `STRIPE_SECRET_KEY` funciona en modo demostración: el botón activa la suscripción sin cobrar.

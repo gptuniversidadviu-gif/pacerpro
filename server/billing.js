@@ -9,29 +9,38 @@ const configured = () => Boolean(process.env.STRIPE_SECRET_KEY);
 const baseUrl = () => (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const cents = (v, def) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 50 ? n : def; };
 
-// Precio mensual por tipo de cuenta, en céntimos. Por defecto 2 € al mes.
+// Precio mensual por tipo de cuenta, en céntimos: carreras 10 €, corredores 2 €.
 const PLANS = {
   race: { name: 'PacerPro Carreras', desc: 'Publica ofertas de liebre y recibe solicitudes de corredores verificados.' },
   runner: { name: 'PacerPro Corredores', desc: 'Solicita puestos de liebre en carreras populares.' },
 };
 const priceCents = (role) => (role === 'race'
-  ? cents(process.env.RACE_MONTHLY_CENTS, 200)
+  ? cents(process.env.RACE_MONTHLY_CENTS, 1000)
   : cents(process.env.RUNNER_MONTHLY_CENTS, 200));
 const prices = () => ({ race: priceCents('race'), runner: priceCents('runner') });
+
+// Días gratis desde que se crea la cuenta, sin pedir tarjeta. Carreras: 1 año; corredores: ninguno.
+const days = (v, def) => { const n = Math.round(Number(v)); return v !== undefined && v !== '' && Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : def; };
+const trialDays = (role) => (role === 'race' ? days(process.env.RACE_TRIAL_DAYS, 365) : days(process.env.RUNNER_TRIAL_DAYS, 0));
+const trialEnd = (user) => new Date(new Date(user.created_at).getTime() + trialDays(user.role) * 86400e3);
+const inTrial = (user) => trialEnd(user) > new Date();
 
 const ACTIVE = ['active', 'trialing'];
 const isActive = (s) => Boolean(s && ACTIVE.includes(s.status) && (!s.current_period_end || new Date(s.current_period_end) > new Date()));
 
 const getSub = (userId) => db.one('SELECT * FROM subscriptions WHERE user_id = $1', [userId]);
-const hasActive = async (userId) => isActive(await getSub(userId));
+const hasActive = async (user) => inTrial(user) || isActive(await getSub(user.id));
 
-const subView = (s, role) => ({
-  active: isActive(s),
+const subView = (s, user) => ({
+  active: isActive(s) || inTrial(user),
+  paid: isActive(s),
+  trialEndsAt: inTrial(user) ? trialEnd(user).toISOString() : null,
+  trialDays: trialDays(user.role),
   status: s?.status || 'none',
   demo: Boolean(s?.demo),
   cancelAtPeriodEnd: Boolean(s?.cancel_at_period_end),
   currentPeriodEnd: s?.current_period_end || null,
-  priceCents: priceCents(role),
+  priceCents: priceCents(user.role),
 });
 
 // Codifica objetos anidados como application/x-www-form-urlencoded al estilo de Stripe (a[b][0][c]=x).
@@ -71,7 +80,11 @@ async function checkoutUrl(user) {
         product_data: { name: plan.name, description: plan.desc },
       },
     }],
-    subscription_data: { metadata: { user_id: user.id, role: user.role } },
+    // Si aún le quedan más de 2 días gratis, no se cobra hasta que acaben (Stripe exige al menos 48 h).
+    subscription_data: {
+      metadata: { user_id: user.id, role: user.role },
+      trial_end: trialEnd(user) - Date.now() > 50 * 3600e3 ? Math.floor(trialEnd(user) / 1000) : undefined,
+    },
     metadata: { user_id: user.id },
     allow_promotion_codes: true,
     success_url: `${baseUrl()}/api/billing/return?session_id={CHECKOUT_SESSION_ID}`,
@@ -149,6 +162,6 @@ async function demoSubscribe(userId) {
 const demoCancel = (userId) => db.q("UPDATE subscriptions SET status='canceled', updated_at=now() WHERE user_id = $1 AND demo", [userId]);
 
 module.exports = {
-  configured, prices, priceCents, isActive, hasActive, getSub, subView, checkoutUrl, portalUrl,
+  configured, prices, priceCents, trialDays, trialEnd, inTrial, isActive, hasActive, getSub, subView, checkoutUrl, portalUrl,
   confirmCheckout, verifyWebhook, handleEvent, demoSubscribe, demoCancel, form,
 };

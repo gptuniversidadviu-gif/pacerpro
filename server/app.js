@@ -170,7 +170,7 @@ app.get('/api/me', h(async (req, res) => {
   if (!u) return res.json({ user: null, config });
   const user = { id: u.id, role: u.role, name: u.name, username: u.username, email: u.email, emailVerified: u.email_verified, admin: auth.isAdmin(u) };
   const out = { user, config };
-  if (u.role === 'race' || u.role === 'runner') out.subscription = billing.subView(await billing.getSub(u.id), u.role);
+  if (u.role === 'race' || u.role === 'runner') out.subscription = billing.subView(await billing.getSub(u.id), u);
   if (u.role === 'race') {
     const race = await db.one('SELECT * FROM races WHERE user_id = $1', [u.id]);
     out.race = raceView(race);
@@ -333,18 +333,20 @@ app.post('/api/strava/disconnect', auth.requireRole('runner'), h(async (req, res
   res.json({ ok: true });
 }));
 
-const PUBLIC_OFFERS = `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.race_date, r.modality,
+// Ofertas visibles: carrera verificada, con suscripción activa o aún dentro de sus días gratis.
+const publicOffers = () => `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.race_date, r.modality,
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status = 'elegida') AS filled,
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id) AS applied
   FROM offers o JOIN races r ON r.id = o.race_id
-  JOIN subscriptions s ON s.user_id = r.user_id
+  JOIN users ru ON ru.id = r.user_id LEFT JOIN subscriptions s ON s.user_id = r.user_id
   WHERE o.active AND r.status = 'verificada' AND r.race_date >= current_date
-    AND s.status IN ('active', 'trialing') AND (s.current_period_end IS NULL OR s.current_period_end > now())`;
+    AND (ru.created_at + interval '${billing.trialDays('race')} days' > now()
+      OR (s.status IN ('active', 'trialing') AND (s.current_period_end IS NULL OR s.current_period_end > now())))`;
 
 app.get('/api/offers', auth.requireRole('runner'), h(async (req, res) => {
   const runner = await myRunner(req.user);
   const results = await myResults(req.user);
-  const offers = await db.all(PUBLIC_OFFERS + ' ORDER BY r.race_date', []);
+  const offers = await db.all(publicOffers() + ' ORDER BY r.race_date', []);
   const mine = await db.all('SELECT * FROM applications WHERE user_id = $1', [req.user.id]);
   res.json({
     offers: offers.map((o) => {
@@ -357,7 +359,7 @@ app.get('/api/offers', auth.requireRole('runner'), h(async (req, res) => {
 
 app.post('/api/offers/:id/apply', auth.requireRole('runner'), h(async (req, res) => {
   const runner = await myRunner(req.user);
-  const o = await db.one(PUBLIC_OFFERS + ' AND o.id = $1', [int(req.params.id, 0, 2e9)]);
+  const o = await db.one(publicOffers() + ' AND o.id = $1', [int(req.params.id, 0, 2e9)]);
   if (!o) throw new Bad('La oferta ya no está disponible.', 404);
   need(runner.strava_athlete_id, 'Conecta tu Strava para poder solicitar.');
   await needSubscription(req.user, 'solicitar puestos');
@@ -385,13 +387,13 @@ app.delete('/api/applications/:id', auth.requireRole('runner'), h(async (req, re
 // ---------------- Suscripción ----------------
 
 async function needSubscription(user, what) {
-  if (!(await billing.hasActive(user.id))) throw new Bad(`Necesitas una suscripción activa para ${what}. Actívala en "Suscripción".`, 402);
+  if (!(await billing.hasActive(user))) throw new Bad(`Necesitas una suscripción activa para ${what}. Actívala en "Suscripción".`, 402);
 }
 
 const subscriber = auth.requireRole('race', 'runner');
 
 app.post('/api/billing/checkout', subscriber, auth.rateLimit({ windowMs: 15 * 60e3, max: 10 }), h(async (req, res) => {
-  if (await billing.hasActive(req.user.id)) throw new Bad('Ya tienes una suscripción activa.');
+  if (billing.isActive(await billing.getSub(req.user.id))) throw new Bad('Ya tienes una suscripción activa.');
   if (!billing.configured()) { await billing.demoSubscribe(req.user.id); return res.json({ ok: true, demo: true }); }
   res.json({ url: await billing.checkoutUrl(req.user) });
 }));

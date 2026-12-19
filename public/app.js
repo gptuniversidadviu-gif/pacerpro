@@ -264,6 +264,8 @@ VIEWS.perfil = async () => {
 
 // ---------------- Suscripción ----------------
 
+const trialText = (d) => !d ? '' : d === 365 ? ' El primer año es gratis.' : d % 365 === 0 ? ` Los primeros ${d / 365} años son gratis.` : d === 1 ? ' El primer día es gratis.' : ` Los primeros ${d} días son gratis.`;
+
 VIEWS.suscripcion = async () => {
   const s = ME.subscription, race = ME.user.role === 'race', demo = !ME.config.billingConfigured;
   const perks = race
@@ -271,7 +273,11 @@ VIEWS.suscripcion = async () => {
     : ['Solicita todos los puestos de liebre que quieras.', 'Comprobamos tu marca con Strava para cada oferta.', 'Cobra lo que ofrece cada carrera (hotel, dinero, dorsal…).'];
   const STATUS = { active: 'Activa', trialing: 'En periodo de prueba', past_due: 'Pago pendiente', unpaid: 'Impagada', canceled: 'Cancelada', incomplete: 'Pago sin completar', incomplete_expired: 'Caducada', paused: 'En pausa', none: 'Sin suscripción' };
   let box;
-  if (s.active) {
+  if (s.trialEndsAt && !s.paid) {
+    box = `<div class="st ok">Periodo gratis hasta el ${fdate(s.trialEndsAt)}. No tienes que pagar nada hasta entonces.</div>
+     <div class="row" style="margin-top:14px"><button class="ghost" data-subscribe>${demo ? 'Activar ya (demostración)' : 'Dejarla activada ya'}</button></div>
+     <p class="note">${demo ? 'El servidor aún no tiene las claves de Stripe.' : `Si la activas ahora, Stripe guarda tu tarjeta y el primer cobro de ${eur(s.priceCents)} será al terminar el periodo gratis. Puedes cancelar antes sin pagar nada.`}</p>`;
+  } else if (s.active) {
     const until = s.currentPeriodEnd ? fdate(s.currentPeriodEnd) : '';
     box = `<div class="st ok">Suscripción activa${s.demo ? ' (demostración, sin cobro)' : ''}.${until ? (s.cancelAtPeriodEnd ? ` Se cancela el ${until}.` : ` Próxima renovación: ${until}.`) : ''}</div>
      <div class="row" style="margin-top:14px"><button class="ghost" data-portal>${demo ? 'Cancelar suscripción (demostración)' : 'Gestionar pago o cancelar'}</button></div>`;
@@ -282,7 +288,7 @@ VIEWS.suscripcion = async () => {
      ${demo ? '<p class="note">El servidor aún no tiene las claves de Stripe, así que la suscripción se activa sin cobrar para poder probar.</p>' : '<p class="note">El pago se hace en Stripe. Puedes cancelar cuando quieras desde aquí.</p>'}`;
   }
   return `<div class="split"><section><h2>Suscripción ${race ? 'para carreras' : 'para corredores'}</h2>
-   <div class="pace"><div class="bib"><span>al mes</span><b>${eur(s.priceCents)}</b></div><div><h3>${race ? 'PacerPro Carreras' : 'PacerPro Corredores'}</h3><div class="meta">Pago mensual, sin permanencia.</div></div></div>
+   <div class="pace"><div class="bib"><span>al mes</span><b>${eur(s.priceCents)}</b></div><div><h3>${race ? 'PacerPro Carreras' : 'PacerPro Corredores'}</h3><div class="meta">Pago mensual, sin permanencia.${trialText(s.trialDays)}</div></div></div>
    ${box}</section>
    <section class="panel"><h3>Qué incluye</h3><ul>${perks.map((p) => `<li>${p}</li>`).join('')}</ul></section></div>`;
 };

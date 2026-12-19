@@ -11,6 +11,7 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   const auth = require('../server/auth');
   await db.q('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
+  delete process.env.RACE_TRIAL_DAYS; delete process.env.RUNNER_TRIAL_DAYS;
   const app = require('../server/app');
   const server = app.listen(0);
   const base = `http://localhost:${server.address().port}/api`;
@@ -54,12 +55,20 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   // Web: simulamos que ya está comprobada y relanzamos la verificación automática al confirmar el correo otra vez.
   await db.q("UPDATE races SET web_verified = TRUE, status = 'verificada'");
 
-  // Sin suscripción no se puede publicar.
+  // Carrera recién creada: año gratis por defecto.
+  r = await race('/me');
+  assert.equal(r.body.subscription.active, true);
+  assert.equal(r.body.subscription.paid, false);
+  assert.equal(r.body.subscription.trialDays, 365);
+  assert.equal(r.body.subscription.priceCents, 1000);
+  assert.ok(new Date(r.body.subscription.trialEndsAt) > new Date(Date.now() + 360 * 86400e3));
+
+  // Sin periodo gratis ni suscripción no se puede publicar.
+  process.env.RACE_TRIAL_DAYS = '0';
   r = await race('/race/offers', { distance: '10K', target: '40:00', spots: 1, eur: 80 });
   assert.equal(r.status, 402);
   r = await race('/me');
   assert.equal(r.body.subscription.active, false);
-  assert.equal(r.body.subscription.priceCents, 200);
   r = await race('/billing/checkout', {});
   assert.equal(r.status, 200); assert.ok(r.body.demo);
   assert.equal((await race('/me')).body.subscription.active, true);
@@ -107,6 +116,9 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   // Si la carrera cancela la suscripción, sus ofertas dejan de verse.
   assert.equal((await race('/billing/portal', {})).status, 200);
   assert.equal((await runner('/offers')).body.offers.length, 0);
+  process.env.RACE_TRIAL_DAYS = '365'; // dentro del periodo gratis vuelven a verse
+  assert.equal((await runner('/offers')).body.offers.length, 1);
+  process.env.RACE_TRIAL_DAYS = '0';
   await race('/billing/checkout', {});
   assert.equal((await runner('/offers')).body.offers.length, 1);
 
