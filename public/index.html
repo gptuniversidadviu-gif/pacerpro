@@ -2,48 +2,63 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PacerPro</title>
-<meta name="description" content="Carreras populares, liebres, fotógrafos y ayudantes en la misma línea de salida.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<meta name="description" content="Las carreras publican el ritmo que necesitan y lo lleva un corredor con la marca comprobada.">
+<meta name="theme-color" content="#e6ecf1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161d" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div id="landing" hidden>
- <section class="hero band">
+ <header class="band land-top">
   <div class="wrap">
-   <div>
-    <div class="logo"><span class="bibmark">PP</span></div>
-    <h1>PacerPro</h1>
-    <p>Carreras populares, liebres, fotógrafos y ayudantes en la misma línea de salida.</p>
-    <div class="row"><button class="go" data-href="#entrar">Iniciar sesión</button></div>
+   <a href="#" class="brand" translate="no"><i aria-hidden="true"></i>PacerPro</a>
+   <a class="btn quiet" href="#entrar">Iniciar sesión</a>
+  </div>
+ </header>
+ <main>
+  <section class="hero band">
+   <div class="wrap">
+    <div class="pitch">
+     <h1>Se busca liebre</h1>
+     <p>Las carreras publican el ritmo que necesitan y lo lleva un corredor con la marca comprobada.</p>
+     <div class="row"><a class="btn" href="#registro-carrera">Registrar mi carrera</a><a class="btn ghost" href="#registro-corredor">Registrarme como corredor</a></div>
+    </div>
+    <div class="flags" id="flags" role="group" aria-label="Ejemplos de liebre: elige una bandera para ver su ritmo"></div>
    </div>
-   <svg class="track" viewBox="0 0 640 420" role="img" aria-label="Curva de una pista de atletismo con cuatro calles numeradas y la línea de meta"><g id="trackG"></g></svg>
-  </div>
- </section>
- <section class="lanes band">
-  <div class="wrap">
-   <div class="lane"><span class="num">1</span><div><h2>Carreras</h2><p>Carreras de ruta, pista y trail: publica las liebres que necesitas y elige entre corredores con la marca comprobada.</p></div><button data-href="#registro-carrera">Registrar mi carrera</button></div>
-   <div class="lane"><span class="num">2</span><div><h2>Corredores</h2><p>Haz de liebre en carreras populares con tu marca verificada en Strava y cobra por ello.</p></div><button data-href="#registro-corredor">Registrarme como corredor</button></div>
-   <div class="lane"><span class="num">3</span><div><h2>Fotógrafos</h2><p>Consigue encargos para cubrir la salida, el recorrido y la meta de carreras cerca de ti. Próximamente.</p></div><button data-href="/demo">Ver prototipo</button></div>
-   <div class="lane"><span class="num">4</span><div><h2>Ayudantes</h2><p>Apúntate a avituallamientos, guardarropa o control de paso y vive la carrera desde dentro. Próximamente.</p></div><button data-href="/demo">Ver prototipo</button></div>
-  </div>
- </section>
+  </section>
+  <section class="road" aria-label="Perfiles">
+   <div class="band"><p class="paint wrap" id="paint" aria-live="polite"></p></div>
+   <div class="blueline">
+    <article><h2>Carreras</h2><p>Publica las liebres que necesitas en ruta, pista o trail y elige entre corredores que cumplen la marca.</p><a href="#registro-carrera">Registrar mi carrera</a></article>
+    <article><h2>Corredores</h2><p>Haz de liebre con tu marca comprobada en Strava y cobra por ello.</p><a href="#registro-corredor">Registrarme como corredor</a></article>
+    <article class="soon"><h2>Fotógrafos</h2><p>Próximamente: encargos para cubrir la salida, el recorrido y la meta de carreras cerca de ti.</p><a href="/demo" aria-label="Ver prototipo de fotógrafos">Ver prototipo</a></article>
+    <article class="soon"><h2>Ayudantes</h2><p>Próximamente: puestos en avituallamientos, guardarropa y control de paso.</p><a href="/demo" aria-label="Ver prototipo de ayudantes">Ver prototipo</a></article>
+   </div>
+  </section>
+ </main>
 </div>
 
 <div id="app" hidden>
- <header class="band">
+ <header class="band top">
+  <a class="skip" href="#view" data-skip>Saltar al contenido</a>
   <div class="wrap">
-   <div class="top">
-    <a href="#" class="home" style="text-decoration:none;color:#fff;display:flex;align-items:center;gap:10px;font-size:24px;font-weight:850;font-stretch:115%"><span class="bibmark">PP</span>PacerPro</a>
-    <div class="roles" id="who"></div>
-   </div>
-   <nav id="nav"></nav>
+   <a href="#" class="brand" translate="no"><i aria-hidden="true"></i>PacerPro</a>
+   <nav id="nav" aria-label="Principal"></nav>
+   <div class="who" id="who"></div>
   </div>
  </header>
- <main class="band"><div class="wrap" id="view"></div></main>
+ <main class="band"><div class="wrap" id="view" tabindex="-1"></div></main>
 </div>
+<dialog id="ask" aria-labelledby="askT"><form method="dialog">
+ <h2 id="askT"></h2><p id="askP"></p>
+ <div class="f" id="askF"><label for="askI">Motivo (lo verá la carrera)</label><textarea id="askI" rows="3"></textarea></div>
+ <div class="row end"><button value="no" class="ghost">Volver</button><button value="si" id="askOk" class="danger"></button></div>
+</form></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="/app.js"></script>
 </body>
