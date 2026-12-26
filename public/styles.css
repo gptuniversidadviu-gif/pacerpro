@@ -199,7 +199,9 @@ span.logo.ruta{background:#0e5140}span.logo.pista{background:var(--red)}span.log
 .poster b{display:block;font:400 48px/1.05 var(--big)}
 .poster+.in{padding-top:14px}
 .who2{display:grid;grid-template-columns:58px minmax(0,1fr);gap:14px;align-items:center}
-.who2 h1{font-size:25px}
+.who2 h1{font-size:clamp(22px,7.2vw,32px);margin-bottom:4px}
+.in .poster{padding:0}
+.in .poster b{font-size:26px}
 .back{display:inline-flex;align-items:center;min-height:48px;font-weight:700}
 .out{color:var(--no);margin:0 0 -8px -12px}
 .logoedit{display:flex;align-items:center;gap:14px;margin:16px 0}

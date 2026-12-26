@@ -40,8 +40,11 @@ const COIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12
 const BED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/></svg>';
 const perks = (o) => o.eur || o.nights ? `<span class="perks">${o.eur ? `<span>${COIN}<span class="sr">Pago: </span>${euros(o.eur)}</span>` : ''}${o.nights ? `<span>${BED}<span class="sr">Hotel: </span>${pl(o.nights, 'noche', 'noches')}</span>` : ''}</span>` : '';
 
-// Fila de la lista de ofertas: logo, carrera, para qué se busca la liebre, y símbolos de pago y hotel.
-const rowBody = (o) => `${logo(o.race_name, o.logoUrl, modOf(o))}<span class="txt"><strong>${esc(o.race_name)}</strong><span>Liebre de <b>${ft(o.target_s)}</b> en ${para(o)}</span><span class="meta">${esc(o.city)}, ${fdate(o.race_date)}</span>${perks(o)}</span>`;
+// En los listados de ofertas solo salen los símbolos; el importe y las noches están en la ficha.
+const signs = (o) => o.eur || o.nights ? `<span class="perks">${o.eur ? `<span>${COIN}<span class="sr">Con pago</span></span>` : ''}${o.nights ? `<span>${BED}<span class="sr">Con hotel</span></span>` : ''}</span>` : '';
+
+// Fila de una lista: logo, carrera, para qué se busca la liebre, y símbolos de pago y hotel.
+const rowBody = (o, extra = signs) => `${logo(o.race_name, o.logoUrl, modOf(o))}<span class="txt"><strong>${esc(o.race_name)}</strong><span>Liebre de <b>${ft(o.target_s)}</b> en ${para(o)}</span><span class="meta">${esc(o.city)}, ${fdate(o.race_date)}</span>${extra(o)}</span>`;
 const empty = (text, href, label) => `<div class="empty"><p>${text}</p>${href ? `<a class="btn" href="${href}">${label}</a>` : ''}</div>`;
 
 // Confirmación antes de una acción que no se puede deshacer. Devuelve false, o { note } si se confirma.
@@ -318,8 +321,8 @@ async function offerView(id) {
   else if (!o.eligible) act = `<div class="st no">${esc(o.why)}</div>`;
   else if (!subOn()) act = `<div class="st ok">${esc(o.why)}</div>${subBanner('solicitar puestos')}`;
   else act = `<div class="st ok">${esc(o.why)}</div><div><label for="m${o.id}">Mensaje para la organización (opcional)</label><textarea id="m${o.id}" rows="3" maxlength="500"></textarea></div><button data-apply="${o.id}">Solicitar puesto</button>`;
-  return `<a class="back" href="#ofertas">Volver a las ofertas</a><article class="card one">${poster(o, 'p')}
-   <div class="in"><div class="who2">${logo(o.race_name, o.logoUrl, o.modality)}<div><h1>${esc(o.race_name)}</h1><p class="meta">${esc(MOD()[o.modality].name)}, ${esc(o.city)}, ${fdate(o.race_date)}</p></div></div>
+  return `<a class="back" href="#ofertas">Volver a las ofertas</a><article class="card one"><div class="in"><div class="who2">${logo(o.race_name, o.logoUrl, o.modality)}<div><h1>${esc(o.race_name)}</h1><p class="meta">${esc(MOD()[o.modality].name)}, ${esc(o.city)}, ${fdate(o.race_date)}</p></div></div>
+   ${poster(o, 'p')}
    ${perks(o)}
    <p>${pl(o.spots, 'plaza', 'plazas')}, ${o.applied ? pl(o.applied, 'solicitud', 'solicitudes') : 'sin solicitudes todavía'}${o.distance === 'trail' ? `. ${nf(o.dplus)} m de desnivel positivo` : ''}</p>
    ${o.extras ? `<p>Incluye: ${esc(o.extras)}</p>` : ''}${o.notes ? `<p>${esc(o.notes)}</p>` : ''}
@@ -329,7 +332,7 @@ async function offerView(id) {
 VIEWS.solicitudes = async () => {
   const { applications } = await api('/applications');
   if (!applications.length) return `<h1>Mis solicitudes</h1>${empty('Cuando solicites un puesto, verás aquí la respuesta de la carrera.', '#ofertas', 'Ver ofertas')}`;
-  return `<h1>Mis solicitudes</h1><ul class="rows">${applications.map((a) => `<li><div class="item">${rowBody(a)}</div><div class="act">${appStatus(a.status)}
+  return `<h1>Mis solicitudes</h1><ul class="rows">${applications.map((a) => `<li><div class="item">${rowBody(a, perks)}</div><div class="act">${appStatus(a.status)}
    ${a.status === 'pendiente' ? `<button class="ghost" data-withdraw="${a.id}" aria-label="Retirar solicitud a ${esc(a.race_name)}">Retirar solicitud</button>` : ''}</div></li>`).join('')}</ul>`;
 };
 
@@ -437,7 +440,7 @@ function dayPanel(sel, inMonth, next) {
   if (!ev.length) return `<h2>${sel ? cap(day(sel).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })) : 'Mes sin carreras'}</h2><div class="empty">${jump || `<p>${next ? 'No hay carreras este día.' : 'Cuando haya carreras con ofertas abiertas, aparecerán aquí en su fecha.'}</p>`}</div>`;
   const d = day(sel);
   return `<h2 class="date"><b>${d.getDate()}</b><span>${cap(d.toLocaleDateString('es-ES', { weekday: 'long' }))}<small>${d.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</small></span></h2>
-   <ul class="rows">${ev.flatMap((e) => e.items.length ? e.items.map(({ o, state, href }) => `<li><a class="item" href="${href}">${rowBody(o)}<span class="tag n-${state}">${state === 'propia' ? `${o.filled} de ${pl(o.spots, 'plaza cubierta', 'plazas cubiertas')}` : NOTE[state]}</span></a></li>`)
+   <ul class="rows">${ev.flatMap((e) => e.items.length ? e.items.map(({ o, state, href }) => `<li><a class="item" href="${href}">${rowBody(o, state === 'propia' ? perks : signs)}<span class="tag n-${state}">${state === 'propia' ? `${o.filled} de ${pl(o.spots, 'plaza cubierta', 'plazas cubiertas')}` : NOTE[state]}</span></a></li>`)
     : [`<li><div class="item">${logo(e.name, e.logoUrl, e.mod)}<span class="txt"><strong>${esc(e.name)}</strong><span class="meta">Aún no has publicado ofertas.</span></span></div></li>`]).join('')}</ul>`;
 }
 
