@@ -21,6 +21,7 @@ app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '1mb' }), asy
   catch (e) { console.error('[stripe] webhook', e); res.status(500).json({ error: 'Error procesando el evento.' }); }
 });
 
+app.use('/api/race/logo', express.json({ limit: '400kb' })); // el logo viaja en base64
 app.use(express.json({ limit: '50kb' }));
 app.use(auth.loadUser);
 
@@ -158,10 +159,13 @@ app.post('/api/email/verify', auth.requireRole(), auth.rateLimit({ windowMs: 15 
 
 // ---------------- Sesión actual ----------------
 
+const LOGO_V = '(SELECT extract(epoch FROM l.updated_at)::bigint FROM race_logos l WHERE l.race_id = r.id) AS logo_v';
+const logoUrl = (raceId, v) => (v ? `/api/races/${raceId}/logo?v=${v}` : null);
+
 const raceView = (r) => r && {
   id: r.id, name: r.name, city: r.city, date: r.race_date instanceof Date ? r.race_date.toISOString().slice(0, 10) : r.race_date,
   modality: r.modality, distances: r.distances, organizer: r.organizer, taxId: r.tax_id, website: r.website,
-  webToken: r.web_token, webVerified: r.web_verified, status: r.status, reviewNote: r.review_note,
+  logoUrl: logoUrl(r.id, r.logo_v), webToken: r.web_token, webVerified: r.web_verified, status: r.status, reviewNote: r.review_note,
 };
 
 app.get('/api/me', h(async (req, res) => {
@@ -172,7 +176,7 @@ app.get('/api/me', h(async (req, res) => {
   const out = { user, config };
   if (u.role === 'race' || u.role === 'runner') out.subscription = billing.subView(await billing.getSub(u.id), u);
   if (u.role === 'race') {
-    const race = await db.one('SELECT * FROM races WHERE user_id = $1', [u.id]);
+    const race = await db.one(`SELECT r.*, ${LOGO_V} FROM races r WHERE user_id = $1`, [u.id]);
     out.race = raceView(race);
     out.race.emailMatchesWebsite = R.emailMatchesWebsite(u.email, race.website);
   }
@@ -205,6 +209,39 @@ app.post('/api/race/check-website', auth.requireRole('race'), auth.rateLimit({ w
   await db.q('UPDATE races SET web_verified = TRUE WHERE id = $1', [race.id]);
   const auto = await tryAutoVerify(req.user.id);
   res.json({ ok: true, verified: auto });
+}));
+
+// Solo imágenes de mapa de bits, reconocidas por su contenido (un SVG podría llevar código).
+function imageType(b) {
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+app.put('/api/race/logo', auth.requireRole('race'), auth.rateLimit({ windowMs: 15 * 60e3, max: 20 }), h(async (req, res) => {
+  const data = Buffer.from(String(req.body.data || ''), 'base64');
+  const type = imageType(data);
+  need(type, 'El logo tiene que ser una imagen JPG, PNG o WebP.');
+  need(data.length <= 250e3, 'El logo pesa demasiado. Prueba con una imagen más pequeña.');
+  const race = await myRace(req.user);
+  await db.q(`INSERT INTO race_logos (race_id, type, data) VALUES ($1,$2,$3)
+              ON CONFLICT (race_id) DO UPDATE SET type = $2, data = $3, updated_at = now()`, [race.id, type, data]);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/race/logo', auth.requireRole('race'), h(async (req, res) => {
+  const race = await myRace(req.user);
+  await db.q('DELETE FROM race_logos WHERE race_id = $1', [race.id]);
+  res.json({ ok: true });
+}));
+
+// El logo de una carrera sin verificar solo lo ven ella misma y los administradores.
+app.get('/api/races/:id/logo', auth.requireRole(), h(async (req, res) => {
+  const l = await db.one('SELECT l.type, l.data, r.status, r.user_id FROM race_logos l JOIN races r ON r.id = l.race_id WHERE r.id = $1', [int(req.params.id, 0, 2e9)]);
+  if (!l || (l.status !== 'verificada' && l.user_id !== req.user.id && !auth.isAdmin(req.user))) throw new Bad('Logo no encontrado.', 404);
+  res.set({ 'Content-Type': l.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
+  res.send(l.data);
 }));
 
 function offerFromBody(b, race) {
@@ -334,7 +371,7 @@ app.post('/api/strava/disconnect', auth.requireRole('runner'), h(async (req, res
 }));
 
 // Ofertas visibles: carrera verificada, con suscripción activa o aún dentro de sus días gratis.
-const publicOffers = () => `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.race_date, r.modality,
+const publicOffers = () => `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.race_date, r.modality, ${LOGO_V},
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status = 'elegida') AS filled,
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id) AS applied
   FROM offers o JOIN races r ON r.id = o.race_id
@@ -352,7 +389,7 @@ app.get('/api/offers', auth.requireRole('runner'), h(async (req, res) => {
     offers: offers.map((o) => {
       const e = runner.strava_athlete_id ? R.eligibility(results, o) : { ok: false, why: 'Conecta tu Strava para poder solicitar.' };
       const app = mine.find((a) => a.offer_id === o.id);
-      return { ...o, race_date: o.race_date.toISOString().slice(0, 10), eligible: e.ok, why: e.why, application: app ? { id: app.id, status: app.status } : null };
+      return { ...o, race_date: o.race_date.toISOString().slice(0, 10), logoUrl: logoUrl(o.race_id, o.logo_v), eligible: e.ok, why: e.why, application: app ? { id: app.id, status: app.status } : null };
     }),
   });
 }));
@@ -372,11 +409,10 @@ app.post('/api/offers/:id/apply', auth.requireRole('runner'), h(async (req, res)
 }));
 
 app.get('/api/applications', auth.requireRole('runner'), h(async (req, res) => {
-  res.json({
-    applications: await db.all(`SELECT a.id, a.status, a.created_at, o.distance, o.km::float, o.dplus, o.target_s, r.name AS race_name, r.city, r.race_date
+  const rows = await db.all(`SELECT a.id, a.status, a.created_at, o.distance, o.km::float, o.dplus, o.target_s, r.id AS race_id, r.name AS race_name, r.city, r.race_date, r.modality, ${LOGO_V}
                                 FROM applications a JOIN offers o ON o.id = a.offer_id JOIN races r ON r.id = o.race_id
-                                WHERE a.user_id = $1 ORDER BY a.created_at DESC`, [req.user.id]),
-  });
+                                WHERE a.user_id = $1 ORDER BY a.created_at DESC`, [req.user.id]);
+  res.json({ applications: rows.map((a) => ({ ...a, logoUrl: logoUrl(a.race_id, a.logo_v) })) });
 }));
 
 app.delete('/api/applications/:id', auth.requireRole('runner'), h(async (req, res) => {
@@ -414,7 +450,7 @@ app.post('/api/billing/portal', subscriber, h(async (req, res) => {
 // ---------------- Administración ----------------
 
 app.get('/api/admin/races', auth.requireRole('admin'), h(async (req, res) => {
-  const rows = await db.all(`SELECT r.*, u.email, u.email_verified, u.name AS contact FROM races r JOIN users u ON u.id = r.user_id
+  const rows = await db.all(`SELECT r.*, ${LOGO_V}, u.email, u.email_verified, u.name AS contact FROM races r JOIN users u ON u.id = r.user_id
                              ORDER BY (r.status = 'pendiente') DESC, r.created_at DESC LIMIT 200`, []);
   res.json({ races: rows.map((r) => ({ ...raceView(r), contact: r.contact, email: r.email, emailVerified: r.email_verified, emailMatchesWebsite: R.emailMatchesWebsite(r.email, r.website) })) });
 }));
