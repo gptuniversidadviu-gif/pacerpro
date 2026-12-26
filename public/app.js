@@ -604,4 +604,45 @@ document.addEventListener('click', async (e) => {
 
 addEventListener('hashchange', () => refresh().then(render).catch((e) => toast(e.message)));
 
+// ---------------- Portada ----------------
+
+{
+  const land = $('landing'), stage = $('stage');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // La entrada empieza cuando las capas están listas, o a los 2,5 s si la red va lenta.
+  const start = () => land.classList.add('ready');
+  const imgs = [...stage.querySelectorAll('img')];
+  new MutationObserver((_, o) => {
+    if (land.hidden) return;
+    o.disconnect();
+    Promise.race([Promise.allSettled(imgs.map((i) => { i.loading = 'eager'; return i.decode(); })), new Promise((ok) => setTimeout(ok, 2500))]).then(start);
+  }).observe(land, { attributes: true, attributeFilter: ['hidden'] });
+
+  // Profundidad: --px y --py van de -1 a 1.
+  let tick = 0;
+  const tilt = (x, y) => {
+    if (calm.matches || land.hidden || tick) return;
+    tick = requestAnimationFrame(() => { tick = 0; for (const [k, v] of [['--px', x], ['--py', y]]) stage.style.setProperty(k, Math.max(-1, Math.min(1, v)).toFixed(3)); });
+  };
+  land.addEventListener('pointermove', (e) => tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1));
+  let base = null; // la postura en la que se sujeta el móvil es el centro
+  addEventListener('deviceorientation', (e) => {
+    if (e.gamma === null || e.beta === null) return;
+    base ||= [e.gamma, e.beta];
+    tilt((e.gamma - base[0]) / 18, (e.beta - base[1]) / 18);
+  });
+
+  // Al elegir una calle, los corredores salen y después se abre la pantalla.
+  const back = () => { land.classList.remove('go'); land.querySelector('.lanes .on')?.classList.remove('on'); };
+  land.addEventListener('click', (e) => {
+    const a = e.target.closest('.lanes a');
+    if (!a || calm.matches || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (land.classList.contains('go')) return;
+    a.classList.add('on'); land.classList.add('go');
+    setTimeout(() => { location.href = a.href; setTimeout(back, 400); }, 430);
+  });
+  addEventListener('pageshow', back);
+}
+
 refresh().then(render).catch((e) => { document.body.innerHTML = `<p style="padding:24px">No se pudo conectar con el servidor: ${esc(e.message)}</p>`; });

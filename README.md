@@ -3,7 +3,7 @@
 Las carreras populares (ruta, pista y trail) publican las liebres que necesitan y se apuntan corredores con la marca comprobada en Strava.
 
 - `server/`: API en Node.js (Express) con PostgreSQL. Cuentas con usuario y contraseña, sesiones, verificación de carreras y conexión con Strava.
-- `public/`: la web (sin build). La foto de la portada es `public/portada.webp` (1024 × 1536, generada con ChatGPT); para cambiarla basta con sustituir el archivo. `public/demo.html` es el prototipo anterior, con fotógrafos y ayudantes simulados.
+- `public/`: la web (sin build). La portada (`public/portada/`) sale de una foto generada con ChatGPT y separada en capas: `pista.webp` es el fondo sin corredores, `lado.webp` lo alarga en pantallas anchas y `c1` a `c5` son los corredores, colocados en porcentajes de la foto (1024 × 1536). `public/demo.html` es el prototipo anterior, con fotógrafos y ayudantes simulados.
 
 ## Cómo funciona
 

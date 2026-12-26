@@ -53,41 +53,82 @@ fieldset{border:0;margin:0;padding:0}
 .note{color:var(--mute);font-size:15px;max-width:65ch}
 .brand{display:inline-flex;align-items:center;min-height:48px;font:400 21px/1 var(--big);color:var(--title);text-decoration:none}
 
-/* Portada: cabe entera en la pantalla. La foto ocupa lo que dejan libre las calles. */
-#landing{background:var(--red);color:#fff}
-#landing main{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:minmax(0,1fr) auto}
+/* Portada: cabe entera en la pantalla. Por capas: fondo, título gigante, corredores y calles.
+   Las capas de los corredores van en porcentajes de la foto original (1024 x 1536), y así encajan siempre. */
+#landing{background:var(--red);color:#fff;overflow:clip}
+#landing main{position:relative;height:100vh;height:100svh;min-height:500px;display:grid;grid-template-rows:minmax(0,1fr) auto}
 #landing :focus-visible{outline-color:#fff}
-.mast,.shot{grid-area:1/1}
-.mast{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;justify-content:space-between;gap:8px 12px;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 220px max(20px,env(safe-area-inset-left))}
-.mast h1{font-size:clamp(28px,8.6vw,44px);color:var(--red)}
-.mast .btn{min-height:46px;padding-inline:clamp(12px,4vw,24px);font-size:16px}
-#landing .mast :focus-visible{outline-color:var(--red2)}
 .sun{background:var(--sun);border-color:var(--sun);color:#1a1412}.sun:hover{background:#fff;border-color:#fff}
-.shot{position:relative;overflow:hidden;background:#eedccd}
-.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 88%}
-.lanes{list-style:none;margin:0;padding:0 0 env(safe-area-inset-bottom)}
-.lanes li{border-top:3px solid rgb(255 255 255/.85)}
-.lanes a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;min-height:58px;padding:7px max(20px,env(safe-area-inset-right)) 7px max(20px,env(safe-area-inset-left));color:#fff;text-decoration:none;touch-action:manipulation}
-.lanes a:hover,.lanes a:active{background:var(--red2)}
+.login{position:absolute;z-index:3;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));min-height:46px;padding-inline:18px;font-size:16px}
+#landing .login:focus-visible{outline-color:var(--red2)}
+.stage{--w:max(100cqw,66.67cqh);--cx:50%;container-type:size;position:relative;overflow:clip;background:#e7d7cb}
+.scene{position:absolute;bottom:0;left:var(--cx);width:var(--w);aspect-ratio:2/3;margin-left:calc(var(--w)/-2);margin-bottom:calc(var(--w)*-.07)}
+.scene img{position:absolute;height:auto}
+.far img{inset:0;width:100%;height:100%}
+.far::before,.far::after{content:"";position:absolute;top:0;bottom:0;width:100vw;background:url(/portada/lado.webp) 0 0/100% 100%}
+.far::before{right:calc(100% - 1px)}.far::after{left:calc(100% - 1px)}
+.stage h1{position:absolute;left:16px;right:16px;bottom:calc(var(--w)*.585);top:calc(74px + env(safe-area-inset-top));display:grid;grid-template-rows:2fr 3fr;gap:8px;color:var(--red)}
+.stage h1 svg{display:block;width:100%;height:100%;fill:currentColor;overflow:visible}
+.glow{position:absolute;bottom:calc(var(--w)*.25);left:calc(var(--cx) + var(--w)*.02);width:var(--w);aspect-ratio:1;background:radial-gradient(circle,rgb(255 226 140/.75),rgb(255 190 90/.28) 32%,transparent 66%);mix-blend-mode:screen;pointer-events:none}
+.streaks{position:absolute;inset:0 -60% 0 0;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,#fff) 10% 38%/34% 3px,linear-gradient(90deg,transparent,#fff) 60% 52%/46% 2px,linear-gradient(90deg,transparent,#ffd23f) 0 63%/52% 4px,linear-gradient(90deg,transparent,#fff) 40% 74%/40% 3px,linear-gradient(90deg,transparent,#fff) 75% 88%/50% 5px;background-repeat:no-repeat}
+/* Con el dedo, el ratón o la inclinación del móvil, cada capa se mueve un poco distinto */
+.far{translate:calc(var(--px,0)*-5px) calc(var(--py,0)*-3px);scale:1.03}
+.stage h1{translate:calc(var(--px,0)*-8px) calc(var(--py,0)*-4px)}
+.near img{translate:calc(var(--px,0)*(9px - var(--i)*1.5px)) calc(var(--py,0)*3px)}
+
+.lanes{position:relative;z-index:2;list-style:none;margin:0;padding:0 0 env(safe-area-inset-bottom);background:var(--red);transform:skewY(-2deg);transform-origin:0 100%;box-shadow:0 60px 0 var(--red)}
+.lanes li{border-top:3px solid #fff}
+.lanes a{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;min-height:55px;padding:5px max(20px,env(safe-area-inset-right)) 5px max(20px,env(safe-area-inset-left));color:#fff;text-decoration:none;touch-action:manipulation;overflow:hidden}
+.lanes a::before{content:"";position:absolute;inset:0;background:var(--sun);transform:translateX(-101%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.lanes a>*{position:relative;transition:color .15s}
+.lanes a:active::before,.lanes a.on::before{transform:none}
+.lanes a:active,.lanes a.on{color:#1a1412}
+.lanes a:active .num,.lanes a.on .num{background:var(--red2);color:#fff}
+@media(hover:hover){.lanes a:hover::before{transform:none}.lanes a:hover{color:#1a1412}.lanes a:hover .num{background:var(--red2);color:#fff}}
 .lanes a:focus-visible{outline-offset:-5px}
 .lanes b{font:400 clamp(20px,6vw,30px)/1.1 var(--big)}
 .lanes a>span:last-child{font-weight:700}
 .num{background:var(--sun);color:#1a1412;font:400 22px/1 var(--big);width:42px;height:42px;display:grid;place-items:center;border-radius:10px}
+
+/* Entrada: el título crece desde el horizonte, sale la liebre y detrás el grupo, y las calles entran en orden.
+   Al elegir una calle, los corredores salen disparados. */
+@media(prefers-reduced-motion:no-preference){
+ .far img,.stage h1 path,.near img,.glow,.streaks{animation-play-state:paused}
+ .far{animation:plano 2.2s cubic-bezier(.16,1,.3,1) backwards}
+ .stage h1 path{transform-box:fill-box;transform-origin:50% 100%;animation:crece .7s cubic-bezier(.2,1.3,.4,1) calc(var(--n)*45ms) backwards paused}
+ .near img{animation:llega .95s cubic-bezier(.12,.9,.25,1) calc(.3s + var(--i)*.13s) backwards paused}
+ .glow{animation:luz 2.4s ease-out .2s backwards paused}
+ .streaks{animation:estela .8s ease-in .25s backwards paused}
+ .ready .stage *{animation-play-state:running}
+ .lanes li{animation:calle .6s cubic-bezier(.16,1,.3,1) calc(var(--n)*.08s) backwards}
+ .go .near img{animation:sale .42s cubic-bezier(.6,0,.9,.4) calc(var(--i)*22ms) forwards}
+ .go .streaks{animation:estela .45s ease-in}
+}
+@keyframes plano{from{transform:scale(1.12)}}
+@keyframes crece{from{transform:scaleY(0)}}
+@keyframes llega{from{transform:translateX(-115cqw) skewX(-8deg)}}
+@keyframes luz{from{opacity:0;transform:scale(.4)}}
+@keyframes estela{from{opacity:1;transform:translateX(-100%)}to{opacity:.7;transform:translateX(70%)}}
+@keyframes calle{from{transform:translateX(-100%)}}
+@keyframes sale{to{transform:translateX(115cqw) skewX(-8deg)}}
+
+/* Si sobra poco cielo, el título va en una línea */
+@container (min-aspect-ratio:5/6){.stage h1{grid-template:minmax(0,1fr)/5.1fr 3.1fr}}
 @media(max-width:350px){
- .mast h1{font-size:26px}.mast .btn{font-size:15px;padding-inline:12px}
- .lanes a{gap:10px}.lanes b{font-size:17px}.lanes a>span:last-child{font-size:15px}
+ .lanes a{gap:10px;min-height:50px}.lanes b{font-size:17px}.lanes a>span:last-child{font-size:15px}
  .num{width:36px;height:36px;font-size:19px}
 }
 @media(min-width:761px) and (orientation:landscape){
- #landing main{grid-template:minmax(0,1fr) auto/minmax(0,1fr) min(50vw,72vh)}
- .mast{grid-area:1/1;flex-direction:column;align-items:flex-start;justify-content:center;gap:28px;padding:28px 5vw}
- .mast h1{font-size:clamp(48px,7.4vw,112px);color:#fff}
- .mast .btn{min-height:52px;font-size:18px}
- #landing .mast :focus-visible{outline-color:#fff}
- .shot{grid-area:1/2/3/3}
- .lanes a{min-height:clamp(54px,11vh,92px);padding-inline:5vw}
+ #landing main{grid-template-rows:minmax(0,1fr);min-height:360px}
+ .stage,.lanes{grid-area:1/1}
+ .stage{--w:66.67cqh;--cx:calc(100% - var(--w)/2);--l:clamp(42px,8.6svh,84px);--b:max(var(--w)*.585,4*var(--l) + 24px)}
+ .stage h1{top:auto;bottom:var(--b);height:min(100cqh - var(--b) - 84px,21cqw);left:3cqw;right:3cqw;grid-template:minmax(0,1fr)/5.1fr 3.1fr;gap:1.2cqw}
+ .login{top:20px;right:3vw;min-height:50px;padding-inline:26px;font-size:18px}
+ .lanes{align-self:end;width:calc(100vw - 66.67svh);transform:none;box-shadow:none;border-right:3px solid #fff}
+ .lanes a{min-height:clamp(42px,8.6svh,84px);padding:2px 3vw}
+ .lanes b{font-size:clamp(20px,4svh,32px)}
+ .num{width:clamp(34px,6svh,48px);height:clamp(34px,6svh,48px)}
 }
-@media(min-width:761px) and (max-height:480px){.mast{gap:12px;padding-block:12px}.mast h1{font-size:44px}.lanes a{min-height:46px;padding-block:2px}}
 
 /* Aplicación */
 #app{min-height:100dvh}
