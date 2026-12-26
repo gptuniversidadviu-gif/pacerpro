@@ -366,31 +366,9 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const addMonths = (m, n) => iso(new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 + n, 1, 12)).slice(0, 7);
 const monthName = (m) => day(m + '-01').toLocaleDateString('es-ES', { month: 'long' });
 
-// Ilustración de cada mes, con las mismas piezas de los carteles. El título va a la izquierda, sobre el cielo.
-const hill = (y, c, k = 40) => `<path d="M-300 ${y + k}Q180 ${y - k} 460 ${y + 6}T1000 ${y - 8}V260H-300z" fill="${c}"/>`;
-const sun = (x, y, rad, c = '#f2541b') => `<circle cx="${x}" cy="${y}" r="${rad}" fill="${c}"/>`;
-const peaks = (c, snow) => `<path d="M330 250L470 70l52 66 62-92 170 206z" fill="${c}"/>${snow ? '<path d="M470 70l-31 40 19-7 17 15 15-16 13 6zM584 44l-36 54 22-9 18 18 17-20 21 9z" fill="#fff"/>' : ''}`;
-const tree = (x, y, c, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-4 0V-34H4V0z" fill="#5b2a1e"/><circle cy="-50" r="27" fill="${c}"/></g>`;
-const pine = (x, y, c, k = 1) => `<path transform="translate(${x} ${y}) scale(${k})" d="M0-86L25-46H14L34-10H-34L-14-46H-25z" fill="${c}"/>`;
-const stars = '<g fill="#ffe9b0"><circle cx="390" cy="40" r="2.5"/><circle cx="450" cy="84" r="2"/><circle cx="505" cy="28" r="3"/><circle cx="560" cy="70" r="2"/><circle cx="668" cy="34" r="2.5"/><circle cx="345" cy="92" r="2"/></g>';
-const town = (c, lit) => `<g transform="translate(70 0)"><path d="M380 250v-84h40v-26h36v34h26v-70l19-22 19 22v70h30v-48h42v32h38v-20h80v112z" fill="${c}"/>${lit ? '<g fill="#ffd23f"><path d="M392 178h9v12h-9zM430 154h9v12h-9zM496 116h10v14h-10zM562 142h9v12h-9zM578 164h9v12h-9zM650 168h9v12h-9z"/></g>' : ''}</g>`;
-const sea = (y, c, c2) => `<path d="M-300 ${y}H1000V260H-300z" fill="${c}"/><path d="M390 ${y + 20}h70M500 ${y + 13}h110M560 ${y + 30}h80" stroke="${c2}" stroke-width="4" stroke-linecap="round"/>`;
-const dots = (c, y) => [350, 384, 412, 446, 476, 640, 668, 694].map((x, i) => `<circle cx="${x}" cy="${y + (i % 3) * 9}" r="6" fill="${c}"/>`).join('');
-const run = (fill = '#5b2a1e', tail = '#fff', y = 194) => hare(570, y, 0.52, fill, tail);
-const MONTH_ART = [
-  ['#f9c9bd', 0, () => sun(640, 80, 46, '#d5402a') + peaks('#54708a', 1) + hill(206, '#fff') + pine(420, 214, '#0e5140', 0.7) + pine(686, 222, '#0e5140', 0.9) + run('#5b2a1e', '#f9c9bd', 202)],
-  ['#cfe6ea', 0, () => sun(640, 66, 36, '#ffd23f') + hill(170, '#8dbb8f') + tree(410, 196, '#f59ab5', 1.1) + tree(480, 190, '#f7b3c8', 0.85) + tree(676, 200, '#f59ab5', 1.25) + hill(214, '#2f7a55') + run()],
-  ['#f7a99b', 0, () => sun(610, 84, 52) + hill(150, '#c9573d') + hill(180, '#2f7a55') + hill(218, '#0e5140') + run('#fdeae6', '#0e5140', 200)],
-  ['#b9d5dc', 0, () => sun(672, 52, 32, '#ffd23f') + `<g transform="translate(124 0)"><g fill="#fff"><circle cx="452" cy="62" r="26"/><circle cx="486" cy="50" r="33"/><circle cx="522" cy="64" r="25"/><path d="M452 60h70v28h-70z"/></g><path d="M456 104l-7 18M482 104l-7 18M508 104l-7 18M534 104l-7 18" stroke="#3f7f96" stroke-width="4" stroke-linecap="round"/></g>` + hill(168, '#6fae7b') + hill(212, '#1f6b4a') + run()],
-  ['#ffd9a0', 0, () => sun(612, 72, 42) + hill(160, '#9cc06a') + tree(680, 184, '#2f7a55', 1.2) + hill(208, '#2f7a55') + dots('#d5402a', 218) + run()],
-  ['#ffc46b', 0, () => sun(610, 134, 74) + sea(140, '#1f7f93', '#ffe0a8') + hill(222, '#f3d9a2', 14) + run('#5b2a1e', '#fff', 200)],
-  ['#9fdbe0', 0, () => sun(612, 52, 34, '#ffd23f') + sea(134, '#2089a5', '#d9f4f2') + hill(204, '#f6dda6', 16) + '<g transform="translate(330 48) scale(.78)"><path d="M440 214L426 112" stroke="#5b2a1e" stroke-width="6"/><path d="M362 128a66 66 0 0 1 128-18z" fill="#d5402a"/><path d="M404 122a66 66 0 0 1 20-60 66 66 0 0 1 24 54z" fill="#fff"/></g>' + run('#5b2a1e', '#fff', 200)],
-  ['#2a2458', 1, () => stars + sun(640, 74, 34, '#ffe9b0') + '<path d="M420 50l54-24M486 108l66-30" stroke="#ffe9b0" stroke-width="3" stroke-linecap="round"/>' + peaks('#443b82') + hill(206, '#171338') + run('#ffd23f', '#171338', 198)],
-  ['#f8c48e', 0, () => sun(636, 70, 42, '#d5402a') + hill(156, '#b9803f') + hill(194, '#6b2f4e') + '<g fill="none" stroke="#8fb25c" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 15"><path d="M330 208Q520 170 710 184M330 226Q520 190 710 204"/></g>' + run('#fdeae6', '#6b2f4e', 176)],
-  ['#f6d7b0', 0, () => sun(626, 62, 34, '#d5402a') + hill(166, '#c98a3c') + tree(420, 200, '#d5602a', 1.25) + tree(490, 190, '#e39a2c', 0.95) + tree(680, 200, '#b8361e', 1.3) + hill(214, '#7a4a24') + run('#fdeae6', '#7a4a24')],
-  ['#c5cbd0', 0, () => sun(596, 58, 32, '#f0e2c4') + town('#7f8f98') + hill(196, '#4c6760') + run('#fdeae6', '#4c6760', 184)],
-  ['#1c3350', 1, () => stars + sun(672, 52, 26, '#ffe9b0') + town('#33537a', 1) + hill(208, '#eef3f6', 24) + run('#d5402a', '#fff', 196)],
-];
+// Degradado suave de cada mes, de enero a diciembre.
+const MONTH_BG = [['#cfe0ea', '#e9eef2'], ['#f9cfdb', '#fde9e4'], ['#f7b3a4', '#fbd9c4'], ['#bfe0d8', '#e3f0d8'], ['#cfe3a8', '#fbeab4'], ['#ffd58a', '#fbc4a0'],
+  ['#a9dfe2', '#e2f2d6'], ['#ffc98f', '#f9b3a6'], ['#f3c79a', '#ecc3cb'], ['#f5c08a', '#f7ddb0'], ['#cdd3d8', '#ead9cf'], ['#b7cfc6', '#f3cbc3']];
 
 // Una nota por carrera. Su color dice en qué punto está el corredor.
 const NOTE = { elegida: 'Te han elegido', pendiente: 'Solicitud enviada', puedes: 'Puedes solicitar', falta: 'Te falta marca', cerrada: 'No disponible', propia: 'Tu carrera' };
@@ -447,13 +425,12 @@ VIEWS.calendario = async (q) => {
     return `<td class="${cls}"><a id="d${d}" href="#calendario?dia=${d}" ${d === sel ? 'aria-current="date"' : ''}>${num}${ev.slice(0, 2).reverse().map((e) => `<span class="pin n-${e.state}">${logo(e.name, e.logoUrl, e.mod)}<em>${esc(e.name)}</em></span>`).join('')}${ev.length > 2 ? `<span class="more">+${ev.length - 2}</span>` : ''}<span class="sr">${NOTE[ev[0].state]}</span></a></td>`;
   };
   const weeks = Array.from({ length: Math.ceil((lead + days) / 7) }, (_, w) => `<tr>${Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)).join('')}</tr>`).join('');
-  const [sky, night, art] = MONTH_ART[m - 1];
   const nav = (n, id, label, path) => { const t = addMonths(month, n); return `<a class="mv" id="${id}" href="#calendario?mes=${t}" aria-label="${label}, ${monthName(t)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></a>`; };
   const used = RANK.filter((k) => inMonth.some((e) => e.state === k));
 
   return `<div class="cal"><section class="sheet ${flip ? 'flip' : ''}"><div class="rings" aria-hidden="true"></div>
-   <header class="${night ? 'night' : ''}" style="background:${sky}"><svg viewBox="0 0 700 250" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">${art()}</svg>
-    <h1><small>${y}</small> ${cap(monthName(month))}</h1>
+   <header style="background:linear-gradient(100deg,${MONTH_BG[m - 1].join()})">
+    <h1>${cap(monthName(month))} <small>${y}</small></h1>
     <div class="mvs">${nav(-1, 'cal-prev', 'Mes anterior', 'M15 5l-7 7 7 7')}<a class="mv" id="cal-today" href="#calendario?mes=${today.slice(0, 7)}">Hoy</a>${nav(1, 'cal-next', 'Mes siguiente', 'M9 5l7 7-7 7')}</div></header>
    <table><caption class="sr">Carreras de ${monthName(month)} de ${y}</caption><thead><tr>${['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'].map((d) => `<th scope="col" abbr="${d}">${cap(d.slice(0, 3))}</th>`).join('')}</tr></thead><tbody>${weeks}</tbody></table>
    ${used.length > 1 ? `<ul class="key">${used.map((k) => `<li class="n-${k}">${NOTE[k]}</li>`).join('')}</ul>` : ''}</section>

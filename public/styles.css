@@ -134,12 +134,10 @@ span.logo.ruta{background:#0e5140}span.logo.pista{background:var(--red)}span.log
 .cal{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:28px;align-items:start;perspective:1600px}
 .sheet{position:relative;margin-top:14px;background:var(--card);border-radius:10px 10px 6px 6px;box-shadow:0 5px 0 -1px var(--bg),0 6px 0 0 var(--line),0 11px 0 -2px var(--bg),0 12px 0 -1px var(--line)}
 .rings{position:absolute;z-index:1;top:-13px;left:12px;right:12px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28'%3E%3Ccircle cx='13' cy='22' r='4.5' fill='%23123a30' fill-opacity='.55'/%3E%3Cpath d='M10.5 22V6a2.5 2.5 0 0 1 5 0v16' fill='none' stroke='%238b9a95' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/26px 28px;background-repeat:round no-repeat}
-.sheet header{position:relative;height:220px;padding:36px 24px 0;border-radius:10px 10px 0 0;overflow:hidden;color:#0b3f32}
-.sheet header.night{color:#fdeae6}
-.sheet header>svg{position:absolute;inset:0;width:100%;height:100%}
-.sheet h1{position:relative;white-space:nowrap;color:inherit;font-size:clamp(24px,7.4vw,46px)}
-.sheet h1 small{display:block;font:750 17px/1.3 Figtree,sans-serif}
-.mvs{position:relative;display:flex;gap:6px;margin-top:12px}
+.sheet header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:28px 20px 14px;border-radius:10px 10px 0 0;color:#0b3f32}
+.sheet h1{color:inherit;font-size:23px;white-space:nowrap}
+.sheet h1 small{font:600 17px/1 Figtree,sans-serif}
+.mvs{display:flex;gap:6px}
 .mv{display:grid;place-items:center;min-width:44px;height:44px;padding:0 12px;border-radius:99px;background:rgb(255 255 255/.88);color:#123a30;font-weight:750;font-size:16px;text-decoration:none}
 .mv:hover{background:#fff}
 .mv svg{width:20px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
@@ -177,7 +175,10 @@ span.logo.ruta{background:#0e5140}span.logo.pista{background:var(--red)}span.log
  .agenda{padding-top:0}
 }
 @media(max-width:620px){
- .sheet header{height:178px;padding:28px 18px 0}
+ .sheet header{padding:26px 12px 12px 14px}
+ .sheet h1{font-size:min(17.5px,4.6vw)}
+ .sheet h1 small{font-size:15px}
+ .mvs{gap:2px}
  .sheet td{height:62px}
  .sheet td>span,.sheet td>a>span:first-child{font-size:14px;left:4px;top:2px}
  .sheet td.today>span,.sheet td.today>a>span:first-child{left:1px;top:1px;min-width:22px;padding:1px 3px}
@@ -185,6 +186,8 @@ span.logo.ruta{background:#0e5140}span.logo.pista{background:var(--red)}span.log
  .pin em{display:none}
  .pin .logo{width:25px;height:25px}
 }
+
+@media(max-width:385px){.sheet header{flex-wrap:nowrap}.sheet h1 small{display:block;margin-top:3px}}
 
 /* Tarjeta con cartel */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:16px;align-items:start}
