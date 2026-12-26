@@ -13,6 +13,8 @@ Las carreras populares (ruta, pista y trail) publican las liebres que necesitan 
 3. Demuestran que controlan la web: ponen `<meta name="pacerpro-verificacion" content="CÓDIGO">` en la portada o suben `/pacerpro-verificacion.txt`.
 4. Si el correo es del mismo dominio que la web, se verifican solas. Si no, un administrador (`ADMIN_EMAILS`) las revisa en "Carreras por revisar".
 
+El logo de la carrera es opcional (JPG, PNG o WebP). El navegador lo reduce a 256 px y se guarda en la base de datos (`race_logos`). Sin logo, la lista de ofertas muestra las iniciales.
+
 **Corredores.** Se registran con nombre, usuario, correo, contraseña y el enlace a su perfil de Strava. Después conectan Strava (OAuth): la cuenta autorizada tiene que ser la del enlace. Importamos sus actividades del último año marcadas como *Carrera* y comprobamos cada oferta:
 - Ruta y pista: misma distancia (de -2 % a +5 % por el GPS) y tiempo igual o mejor que el objetivo menos el margen.
 - Trail: carrera de trail de al menos el 70 % de la distancia, comparando ritmo por km esfuerzo (km + desnivel/100).

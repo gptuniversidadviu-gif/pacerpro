@@ -5,39 +5,32 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PacerPro</title>
 <meta name="description" content="Las carreras publican el ritmo que necesitan y lo lleva un corredor con la marca comprobada.">
-<meta name="theme-color" content="#e6ecf1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#12161d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#b8361e">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/sofia-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/bowlby-one-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div id="landing" hidden>
- <header class="band land-top">
-  <div class="wrap">
-   <a href="#" class="brand" translate="no"><i aria-hidden="true"></i>PacerPro</a>
-   <a class="btn quiet" href="#entrar">Iniciar sesión</a>
-  </div>
- </header>
  <main>
   <section class="hero band">
    <div class="wrap">
-    <div class="pitch">
-     <h1>Se busca liebre</h1>
-     <p>Las carreras publican el ritmo que necesitan y lo lleva un corredor con la marca comprobada.</p>
-     <div class="row"><a class="btn" href="#registro-carrera">Registrar mi carrera</a><a class="btn ghost" href="#registro-corredor">Registrarme como corredor</a></div>
+    <div>
+     <span class="bibmark" aria-hidden="true">PP</span>
+     <h1 translate="no">PacerPro</h1>
+     <p>Carreras populares, liebres, fotógrafos y ayudantes en la misma línea de salida.</p>
+     <a class="btn sun" href="#entrar">Iniciar sesión</a>
     </div>
-    <div class="flags" id="flags" role="group" aria-label="Ejemplos de liebre: elige una bandera para ver su ritmo"></div>
+    <svg class="track" viewBox="0 0 640 420" role="img" aria-label="Liebres corriendo en una pista de atletismo con cuatro calles numeradas y la línea de meta"><g id="trackG"></g></svg>
    </div>
   </section>
-  <section class="road" aria-label="Perfiles">
-   <div class="band"><p class="paint wrap" id="paint" aria-live="polite"></p></div>
-   <div class="blueline">
-    <article><h2>Carreras</h2><p>Publica las liebres que necesitas en ruta, pista o trail y elige entre corredores que cumplen la marca.</p><a href="#registro-carrera">Registrar mi carrera</a></article>
-    <article><h2>Corredores</h2><p>Haz de liebre con tu marca comprobada en Strava y cobra por ello.</p><a href="#registro-corredor">Registrarme como corredor</a></article>
-    <article class="soon"><h2>Fotógrafos</h2><p>Próximamente: encargos para cubrir la salida, el recorrido y la meta de carreras cerca de ti.</p><a href="/demo" aria-label="Ver prototipo de fotógrafos">Ver prototipo</a></article>
-    <article class="soon"><h2>Ayudantes</h2><p>Próximamente: puestos en avituallamientos, guardarropa y control de paso.</p><a href="/demo" aria-label="Ver prototipo de ayudantes">Ver prototipo</a></article>
+  <section class="lanes band" aria-label="Perfiles">
+   <div class="wrap">
+    <article class="lane"><span class="num" aria-hidden="true">1</span><div><h2>Carreras</h2><p>Publica las liebres que necesitas en ruta, pista o trail y elige entre corredores con la marca comprobada.</p></div><a class="btn white" href="#registro-carrera">Registrar mi carrera</a></article>
+    <article class="lane"><span class="num" aria-hidden="true">2</span><div><h2>Corredores</h2><p>Haz de liebre en carreras populares con tu marca verificada en Strava y cobra por ello.</p></div><a class="btn white" href="#registro-corredor">Registrarme como corredor</a></article>
+    <article class="lane"><span class="num" aria-hidden="true">3</span><div><h2>Fotógrafos</h2><p>Próximamente: encargos para cubrir la salida, el recorrido y la meta de carreras cerca de ti.</p></div><a class="btn line" href="/demo" aria-label="Ver prototipo de fotógrafos">Ver prototipo</a></article>
+    <article class="lane"><span class="num" aria-hidden="true">4</span><div><h2>Ayudantes</h2><p>Próximamente: puestos en avituallamientos, guardarropa y control de paso.</p></div><a class="btn line" href="/demo" aria-label="Ver prototipo de ayudantes">Ver prototipo</a></article>
    </div>
   </section>
  </main>
@@ -47,7 +40,7 @@
  <header class="band top">
   <a class="skip" href="#view" data-skip>Saltar al contenido</a>
   <div class="wrap">
-   <a href="#" class="brand" translate="no"><i aria-hidden="true"></i>PacerPro</a>
+   <a href="#" class="brand" translate="no">PacerPro</a>
    <nav id="nav" aria-label="Principal"></nav>
    <div class="who" id="who"></div>
   </div>

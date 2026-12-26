@@ -113,6 +113,20 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   r = await runner('/applications');
   assert.equal(r.body.applications[0].status, 'elegida');
 
+  // Logo de la carrera: solo imágenes reales, y los corredores lo reciben con la oferta.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await race('/race/logo', { data: Buffer.from('<svg onload="x">').toString('base64') }, 'PUT')).status, 400);
+  assert.equal((await runner('/race/logo', { data: png }, 'PUT')).status, 403);
+  assert.equal((await race('/race/logo', { data: png }, 'PUT')).status, 200);
+  const logoPath = (await runner('/offers')).body.offers[0].logoUrl;
+  assert.match(logoPath, /^\/api\/races\/\d+\/logo\?v=\d+$/);
+  assert.equal((await runner('/applications')).body.applications[0].logoUrl, logoPath);
+  assert.equal((await fetch(base.replace('/api', '') + logoPath)).status, 401);
+  const { rows: [stored] } = await db.q('SELECT type, data FROM race_logos');
+  assert.equal(stored.type, 'image/png'); assert.equal(stored.data.toString('base64'), png);
+  assert.equal((await race('/race/logo', {}, 'DELETE')).status, 200);
+  assert.equal((await race('/me')).body.race.logoUrl, null);
+
   // Si la carrera cancela la suscripción, sus ofertas dejan de verse.
   assert.equal((await race('/billing/portal', {})).status, 200);
   assert.equal((await runner('/offers')).body.offers.length, 0);

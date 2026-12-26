@@ -24,8 +24,29 @@ const nf = (n) => Number(n).toLocaleString('es-ES');
 const euros = (n) => `${nf(n)}&nbsp;€`;
 const dname = (o) => o.distance === 'trail' ? `Trail de ${nf(o.km)} km y ${nf(o.dplus)} m de desnivel` : (D()[o.distance]?.name || o.distance);
 const modOf = (o) => o.modality || (o.distance === 'trail' ? 'trail' : String(o.distance).startsWith('P') ? 'pista' : 'ruta');
-const flag = (o) => `<div class="flag ${modOf(o)}${o.target_s >= 3600 ? ' long' : ''}"><b>${ft(o.target_s)}</b><span>${o.distance === 'trail' ? `${nf(o.km)} km` : esc(dname(o))}</span></div>`;
-const pay = (o) => `<div class="pay">${o.eur ? `<b>${euros(o.eur)}</b>` : ''}${o.nights ? `<span>${pl(o.nights, 'noche', 'noches')} de hotel</span>` : ''}${!o.eur && !o.nights ? '<span>Sin pago</span>' : ''}</div>`;
+const para = (o) => o.distance === 'trail' ? `${nf(o.km)}&nbsp;km de trail` : esc(dname(o).replace(/^M/, 'm').replace(/ (?=km|m$)/, '\u00a0'));
+
+// Liebre del cartel. x, y y escala dentro del SVG que la contiene.
+const hare = (x, y, k, fill, tail, turn = '') => `<g transform="translate(${x} ${y}) ${turn} scale(${k})" fill="${fill}" stroke="${fill}" stroke-linecap="round" stroke-linejoin="round"><path d="M-62 6C-60-26-20-36 14-26 34-20 46-22 58-34 66-46 86-48 98-36 108-28 112-20 104-14 92-8 80-6 70 2 58 20 34 26 8 24-10 24-20 34-38 32-56 30-64 20-62 6Z" stroke="none"/><path d="M72-40C54-58 30-76 8-80 14-64 40-44 64-34ZM82-42C72-64 54-88 34-98 34-80 54-54 72-38Z" stroke="none"/><path d="M-40 22C-58 30-74 40-104 38M-30 26C-44 44-60 54-88 58M44 14C66 22 84 22 108 10M34 18C54 34 76 38 100 32" fill="none" stroke-width="11"/><circle cx="-64" cy="-4" r="10" fill="${tail}" stroke="none"/><circle cx="86" cy="-32" r="3.6" fill="${tail}" stroke="none"/></g>`;
+
+// Ilustración de cada modalidad: ciudad, pista o monte. Va pegada a la derecha del cartel.
+const ART = {
+  ruta: `<circle cx="112" cy="62" r="46" fill="#f2541b"/><path d="M16 160V88h22V68h28v24h16V48l13-15 13 15v44h16V62h22v40h40v58z" fill="#b8402a"/><path d="M-900 138Q-200 92 200 130V160H-900z" fill="#0e5140"/>${hare(96, 122, 0.46, '#5b2a1e', '#fff')}`,
+  pista: `<g fill="none" stroke="#fff" stroke-width="3.5">${[0, 1, 2, 3].map((i) => `<rect x="${20 + i * 17}" y="${14 + i * 17}" width="300" height="${132 - i * 34}" rx="${66 - i * 17}"/>`).join('')}</g>${hare(118, 24, 0.24, '#ffd23f', '#8f2815', 'scale(-1 1)')}`,
+  trail: '<path d="M0 160L92 34l30 42 22-18 90 102z" fill="#0e5140"/><path d="M92 34L74 59l13-6 11 11 10-7z" fill="#fff"/>',
+};
+const poster = (o, tag = 'h2') => `<div class="poster ${modOf(o)}"><svg viewBox="0 0 200 160" aria-hidden="true">${ART[modOf(o)]}</svg><${tag}><b>${ft(o.target_s)}</b><span>${o.distance === 'trail' ? `${nf(o.km)} km de trail` : esc(dname(o))}</span></${tag}></div>`;
+
+// Logo de la carrera, o sus iniciales si aún no lo ha subido.
+const initials = (n) => String(n).split(/\s+/).filter((w) => !/^(de|del|la|las|el|los|y|e|i)$/i.test(w)).slice(0, 2).map((w) => (/^\d/.test(w) ? w.slice(0, 3) : w[0])).join(' ').replace(/^(\D) (\D)$/, '$1$2').split(' ')[0].toUpperCase();
+const logo = (name, url, mod) => url ? `<img class="logo" src="${esc(url)}" alt="" width="58" height="58" loading="lazy">` : `<span class="logo ${mod}" aria-hidden="true">${esc(initials(name))}</span>`;
+
+const COIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.8a4.3 4.3 0 1 0 0 6.4M7.5 11h5M7.5 13.5h5"/></svg>';
+const BED = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.8"/></svg>';
+const perks = (o) => o.eur || o.nights ? `<span class="perks">${o.eur ? `<span>${COIN}<span class="sr">Pago: </span>${euros(o.eur)}</span>` : ''}${o.nights ? `<span>${BED}<span class="sr">Hotel: </span>${pl(o.nights, 'noche', 'noches')}</span>` : ''}</span>` : '';
+
+// Fila de la lista de ofertas: logo, carrera, para qué se busca la liebre, y símbolos de pago y hotel.
+const rowBody = (o) => `${logo(o.race_name, o.logoUrl, modOf(o))}<span class="txt"><strong>${esc(o.race_name)}</strong><span>Liebre de <b>${ft(o.target_s)}</b> en ${para(o)}</span><span class="meta">${esc(o.city)}, ${fdate(o.race_date)}</span>${perks(o)}</span>`;
 const empty = (text, href, label) => `<div class="empty"><p>${text}</p>${href ? `<a class="btn" href="${href}">${label}</a>` : ''}</div>`;
 
 // Confirmación antes de una acción que no se puede deshacer. Devuelve false, o { note } si se confirma.
@@ -88,13 +109,15 @@ async function render() {
   }
   const tabs = [...(TABS[user.role] || [])];
   if (user.admin && user.role !== 'admin') tabs.push(...TABS.admin);
-  const tab = tabs.some((t) => t[0] === r) ? r : tabs[0][0];
+  const detail = r === 'oferta' && user.role === 'runner'; // ficha dentro de «Ofertas»
+  const tab = detail ? 'ofertas' : tabs.some((t) => t[0] === r) ? r : tabs[0][0];
+  const key = detail ? `oferta-${q.get('id')}` : tab;
   $('who').innerHTML = `<span>${esc(user.name)}</span><button class="quiet" data-logout>Salir</button>`;
   $('nav').innerHTML = tabs.map(([k, n, i]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg>${n}</a>`).join('');
-  if (shown !== tab) $('view').innerHTML = '<p class="meta">Cargando…</p>';
+  if (shown !== key) $('view').innerHTML = '<p class="meta">Cargando…</p>';
   let html;
-  try { html = await VIEWS[tab](q); } catch (e) { html = `<div class="st no">${esc(e.message)}</div>`; }
-  show(tab, html);
+  try { html = await (detail ? offerView(q.get('id')) : VIEWS[tab](q)); } catch (e) { html = `<div class="st no">${esc(e.message)}</div>`; }
+  show(key, html);
   if (tab === 'publicar') pubPreview();
   const s = q.get('strava');
   if (s) { toast(STRAVA_MSG[s] || 'Strava: ' + s); history.replaceState(null, '', '#' + tab); }
@@ -157,7 +180,8 @@ function raceSignupView() {
     ${field('rname', 'Nombre de la carrera', 'required autocomplete="off"')}
     <div class="grid2">${field('city', 'Ciudad', 'required autocomplete="address-level2"')}${field('date', 'Fecha', 'type="date" required')}</div>
     <div class="f" role="radiogroup" aria-labelledby="modL"><label id="modL">Modalidad</label><div class="pick">${mods.map(([k, m], i) => `<label class="${k}"><input type="radio" name="modality" value="${k}" ${i ? '' : 'checked'}>${m.name}</label>`).join('')}</div></div>
-    <div id="dists">${raceDistances(mods[0][0])}</div></div></fieldset>
+    <div id="dists">${raceDistances(mods[0][0])}</div>
+    <div class="f"><label for="logo">Logo (opcional)</label><input id="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="logoN"><p class="note" id="logoN">Saldrá junto a tus ofertas. Puedes añadirlo después.</p></div></div></fieldset>
    <fieldset><legend>Organizador</legend><div>
     ${field('organizer', 'Entidad organizadora', 'required autocomplete="organization" placeholder="Club, ayuntamiento, empresa…"')}
     <div class="grid2">${field('taxId', 'CIF o NIF', `required autocomplete="off" ${PLAIN} placeholder="G12345678…"`)}${field('website', 'Web oficial de la carrera', `required inputmode="url" autocomplete="url" ${PLAIN} placeholder="www.micarrera.es…"`)}</div>
@@ -182,10 +206,12 @@ const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-1
 
 VIEWS.verificacion = async () => {
   const r = ME.race, u = ME.user;
-  const step = (ok, title, body) => `<li class="${ok ? 'ok' : ''}"><span class="ic" role="img" aria-label="${ok ? 'Hecho' : 'Pendiente'}">${ok ? TICK : ''}</span><h2>${title}</h2>${body ? `<div>${body}</div>` : ''}</li>`;
+  let n = 0;
+  const step = (ok, title, body) => `<li class="${ok ? 'ok' : ''}"><span class="ic" role="img" aria-label="${ok ? 'Hecho' : 'Pendiente'}">${(n++, ok ? TICK : n)}</span><h2>${title}</h2>${body ? `<div>${body}</div>` : ''}</li>`;
   const status = { verificada: ['ok', 'Carrera verificada. Ya puedes publicar ofertas.'], pendiente: ['', 'Completa los pasos pendientes para publicar ofertas.'], rechazada: ['no', 'Verificación rechazada.'] }[r.status];
   const dists = r.distances.map((d) => esc(D()[d]?.name || d)).join(', ');
   return `<div class="split"><section><h1>${esc(r.name)}</h1>
+   <div class="logoedit">${logo(r.name, r.logoUrl, r.modality)}<div class="row"><label class="btn ghost">${r.logoUrl ? 'Cambiar logo' : 'Subir logo'}<input class="sr" type="file" accept="image/png,image/jpeg,image/webp" data-logo></label>${r.logoUrl ? '<button class="quiet" data-nologo>Quitar</button>' : ''}</div></div>
    <p class="meta">${esc(MOD()[r.modality].name)}${dists ? `, ${dists}` : ''}<br>${esc(r.city)}, ${fdate(r.date)}</p>
    <div class="st ${status[0]}" style="margin-top:18px">${status[1]}${r.reviewNote ? ' ' + esc(r.reviewNote) : ''}</div>
    <ol class="steps">
@@ -201,7 +227,8 @@ VIEWS.verificacion = async () => {
     : 'El equipo de PacerPro la hará a mano en 1 o 2 días, porque tu correo no es del dominio de la web.'}</p>`)}
    </ol></section>
    <section class="side">${r.status === 'verificada' ? '<h2>Todo listo</h2><p>Publica el ritmo que necesitas.</p><div><a class="btn" href="#publicar">Publicar oferta</a></div>'
-    : '<details><summary>Por qué pedimos estos datos</summary><p>Los corredores van a viajar y a correr para ti. Así saben que la carrera existe y que quien la registra la organiza.</p></details>'}</section></div>`;
+    : '<details><summary>Por qué pedimos estos datos</summary><p>Los corredores van a viajar y a correr para ti. Así saben que la carrera existe y que quien la registra la organiza.</p></details>'}</section></div>
+   <svg class="hill" viewBox="0 0 390 130" aria-hidden="true"><path d="M0 96Q150 30 390 92V130H0z" fill="#0e5140"/>${hare(285, 52, 0.6, '#8a3a22', '#fff')}</svg>`;
 };
 
 VIEWS.ofertas = async () => (ME.user.role === 'race' ? raceOffers() : runnerOffers());
@@ -219,14 +246,12 @@ async function raceOffers() {
   const { offers } = await api('/race/offers');
   const warn = subOn() ? '' : `<div class="banner">Tu suscripción no está activa y los corredores no ven tus ofertas. <a href="#suscripcion">Activar suscripción</a></div>`;
   if (!offers.length) return `<h1>Mis ofertas</h1>${warn}${ME.race.status === 'verificada' ? empty('Publica tu primera oferta y verás aquí quién se apunta.', '#publicar', 'Publicar oferta') : empty('Podrás publicar ofertas cuando tu carrera esté verificada.', '#verificacion', 'Ver verificación')}`;
-  return `<h1>Mis ofertas</h1>${warn}<div class="list">${offers.map((o) => `<article class="offer">
-   ${flag(o)}
-   <div class="body"><h2>Liebre de ${ft(o.target_s)}</h2><p class="meta">${esc(dname(o))}</p>
-    <p><span class="pips" aria-hidden="true">${Array.from({ length: o.spots }, (_, i) => `<i class="${i < o.filled ? 'on' : ''}"></i>`).join('')}</span>${o.filled} de ${pl(o.spots, 'plaza cubierta', 'plazas cubiertas')}</p>
-    ${o.extras ? `<p class="meta">Incluye: ${esc(o.extras)}</p>` : ''}</div>
-   ${pay(o)}
-   ${o.applicants.length ? `<ul class="cands">${o.applicants.map((a) => candidate(a, o)).join('')}</ul>` : '<p class="meta act">Aún no hay solicitudes.</p>'}
-   <div class="foot"><button class="quiet" data-del="${o.id}">Retirar oferta</button></div></article>`).join('')}</div>`;
+  return `<h1>Mis ofertas</h1>${warn}<div class="cards">${offers.map((o) => `<article class="card">
+   ${poster({ ...o, modality: ME.race.modality })}
+   <div class="in"><p class="lead">${o.filled} de ${pl(o.spots, 'plaza cubierta', 'plazas cubiertas')}</p>
+    ${perks(o)}${o.extras ? `<p class="meta">Incluye: ${esc(o.extras)}</p>` : ''}
+   ${o.applicants.length ? `<ul class="cands">${o.applicants.map((a) => candidate(a, o)).join('')}</ul>` : '<p class="meta">Aún no hay solicitudes.</p>'}
+   <button class="quiet out" data-del="${o.id}" aria-label="Retirar oferta de ${ft(o.target_s)}">Retirar oferta</button></div></article>`).join('')}</div>`;
 }
 
 VIEWS.publicar = async () => {
@@ -260,8 +285,8 @@ function pubPreview() {
   if (!p || !f) return;
   const t = parseTime(f.target.value), r = ME.race;
   if (!t) { $('card').innerHTML = ''; p.textContent = 'Escribe un tiempo como 40:00 o 1:30:00.'; return; }
-  const o = { modality: r.modality, distance: f.km ? 'trail' : f.distance.value, km: f.km ? Number(f.km.value) : 0, dplus: f.dplus ? Number(f.dplus.value || 0) : 0, target_s: t, eur: Number(f.eur.value) || 0, nights: Number(f.nights.value) || 0, extras: f.extras.value, notes: f.notes.value, spots: Number(f.spots.value) || 1, race_name: r.name, city: r.city, race_date: r.date };
-  $('card').innerHTML = `<article class="offer">${offerHead(o)}</article>`;
+  const o = { modality: r.modality, distance: f.km ? 'trail' : f.distance.value, km: f.km ? Number(f.km.value) : 0, dplus: f.dplus ? Number(f.dplus.value || 0) : 0, target_s: t, eur: Number(f.eur.value) || 0, nights: Number(f.nights.value) || 0, extras: f.extras.value, notes: f.notes.value, spots: Number(f.spots.value) || 1, race_name: r.name, city: r.city, race_date: r.date, logoUrl: r.logoUrl };
+  $('card').innerHTML = `<div class="rows"><div class="item">${rowBody(o)}</div></div>`;
   const km = f.km ? o.km + o.dplus / 100 : D()[o.distance].km;
   const lim = t - (Number(f.margin.value) || 0), s = Math.round(lim / km);
   p.textContent = lim > 0 && km > 0 ? `Pides una marca de ${ft(lim)} o menos, a ${ft(s)} por km${f.km ? ' esfuerzo' : ''}.` : 'El margen no puede ser mayor que el tiempo objetivo.';
@@ -269,11 +294,6 @@ function pubPreview() {
 function parseTime(v) { const p = String(v).trim().split(':'); if (!p.length || p.length > 3 || p.some((x) => !/^\d+$/.test(x))) return null; const n = p.map(Number); return n.length === 3 ? n[0] * 3600 + n[1] * 60 + n[2] : n.length === 2 ? n[0] * 60 + n[1] : n[0] * 60; }
 
 // ---------------- Vistas de corredor ----------------
-
-const offerHead = (o) => `${flag(o)}
-   <div class="body"><h3>${esc(o.race_name)}</h3><p class="meta">${esc(o.city)}, ${fdate(o.race_date)}</p>
-    <p class="meta">${esc(dname(o))}, ${pl(o.spots, 'plaza', 'plazas')}</p>
-    ${o.extras ? `<p class="meta">Incluye: ${esc(o.extras)}</p>` : ''}${o.notes ? `<p>${esc(o.notes)}</p>` : ''}</div>${pay(o)}`;
 
 const APP_ST = { elegida: ['ok', '¡Te han elegido!'], 'no seleccionada': ['', 'No seleccionada esta vez'], pendiente: ['', 'Solicitud enviada, pendiente de respuesta'] };
 const appStatus = (st) => { const [c, t] = APP_ST[st] || ['', esc(st)]; return `<div class="st ${c}">${t}</div>`; };
@@ -283,28 +303,34 @@ async function runnerOffers() {
   const on = ME.runner.connected;
   const warn = on ? subBanner('solicitar puestos') : `<div class="banner">Conecta tu Strava para saber qué ofertas puedes solicitar. <a href="#perfil">Conectar Strava</a></div>`;
   if (!offers.length) return `<h1>Se busca liebre</h1>${warn}${empty('Ahora mismo no hay ofertas abiertas. Vuelve en unos días.')}`;
-  const act = (o) => {
-    if (o.application) return appStatus(o.application.status);
-    if (o.filled >= o.spots || !on) return '';
-    if (!o.eligible) return `<p class="fit no">${esc(o.why)}</p>`;
-    return `<p class="fit ok">${esc(o.why)}</p>${subOn() ? `<details><summary>Añadir un mensaje</summary><label for="m${o.id}">Mensaje para la organización</label><textarea id="m${o.id}" rows="2" maxlength="500"></textarea></details>
-      <button data-apply="${o.id}" aria-label="Solicitar puesto en ${esc(o.race_name)}, ${ft(o.target_s)}">Solicitar puesto</button>` : ''}`;
-  };
   const groups = [['Puedes solicitar', []], [on ? 'Te falta marca' : 'Ofertas abiertas', []], ['Ya solicitadas', []], ['Plazas cubiertas', []]];
   for (const o of offers) groups[o.application ? 2 : o.filled >= o.spots ? 3 : o.eligible ? 0 : 1][1].push(o);
-  return `<h1>Se busca liebre</h1>${warn}${groups.filter((g) => g[1].length).map(([t, os]) => `<section class="group"><h2>${t}</h2><div class="list">${os.map((o) => {
-    const a = act(o);
-    return `<article class="offer">${offerHead(o)}${a ? `<div class="act">${a}</div>` : ''}</article>`;
-  }).join('')}</div></section>`).join('')}`;
+  return `<h1 class="sr">Se busca liebre</h1>${warn}${groups.filter((g) => g[1].length).map(([t, os]) => `<section class="group"><h2>${t}</h2><ul class="rows">${os.map((o) => `<li><a class="item" href="#oferta?id=${o.id}">${rowBody(o)}</a></li>`).join('')}</ul></section>`).join('')}`;
+}
+
+async function offerView(id) {
+  const o = (await api('/offers')).offers.find((x) => String(x.id) === id);
+  if (!o) return `<h1>Oferta no disponible</h1>${empty('La carrera la ha retirado o ya ha pasado.', '#ofertas', 'Ver ofertas')}`;
+  let act;
+  if (o.application) act = `${appStatus(o.application.status)}<a class="btn ghost" href="#solicitudes">Ver mis solicitudes</a>`;
+  else if (o.filled >= o.spots) act = '<div class="st">Las plazas ya están cubiertas.</div>';
+  else if (!ME.runner.connected) act = '<div class="st">Conecta tu Strava para saber si puedes solicitarla.</div><a class="btn" href="#perfil">Conectar Strava</a>';
+  else if (!o.eligible) act = `<div class="st no">${esc(o.why)}</div>`;
+  else if (!subOn()) act = `<div class="st ok">${esc(o.why)}</div>${subBanner('solicitar puestos')}`;
+  else act = `<div class="st ok">${esc(o.why)}</div><div><label for="m${o.id}">Mensaje para la organización (opcional)</label><textarea id="m${o.id}" rows="3" maxlength="500"></textarea></div><button data-apply="${o.id}">Solicitar puesto</button>`;
+  return `<a class="back" href="#ofertas">Volver a las ofertas</a><article class="card one">${poster(o, 'p')}
+   <div class="in"><div class="who2">${logo(o.race_name, o.logoUrl, o.modality)}<div><h1>${esc(o.race_name)}</h1><p class="meta">${esc(MOD()[o.modality].name)}, ${esc(o.city)}, ${fdate(o.race_date)}</p></div></div>
+   ${perks(o)}
+   <p>${pl(o.spots, 'plaza', 'plazas')}, ${o.applied ? pl(o.applied, 'solicitud', 'solicitudes') : 'sin solicitudes todavía'}${o.distance === 'trail' ? `. ${nf(o.dplus)} m de desnivel positivo` : ''}</p>
+   ${o.extras ? `<p>Incluye: ${esc(o.extras)}</p>` : ''}${o.notes ? `<p>${esc(o.notes)}</p>` : ''}
+   ${act}</div></article>`;
 }
 
 VIEWS.solicitudes = async () => {
   const { applications } = await api('/applications');
   if (!applications.length) return `<h1>Mis solicitudes</h1>${empty('Cuando solicites un puesto, verás aquí la respuesta de la carrera.', '#ofertas', 'Ver ofertas')}`;
-  return `<h1>Mis solicitudes</h1><div class="list">${applications.map((a) => `<article class="offer">${flag(a)}
-   <div class="body"><h2>${esc(a.race_name)}</h2><p class="meta">${esc(a.city)}, ${fdate(a.race_date)}</p><p class="meta">${esc(dname(a))}</p><p class="meta">Enviada el ${fdate(a.created_at)}</p></div>
-   <div class="act">${appStatus(a.status)}
-   ${a.status === 'pendiente' ? `<button class="ghost" data-withdraw="${a.id}" aria-label="Retirar solicitud a ${esc(a.race_name)}">Retirar solicitud</button>` : ''}</div></article>`).join('')}</div>`;
+  return `<h1>Mis solicitudes</h1><ul class="rows">${applications.map((a) => `<li><div class="item">${rowBody(a)}</div><div class="act">${appStatus(a.status)}
+   ${a.status === 'pendiente' ? `<button class="ghost" data-withdraw="${a.id}" aria-label="Retirar solicitud a ${esc(a.race_name)}">Retirar solicitud</button>` : ''}</div></li>`).join('')}</ul>`;
 };
 
 VIEWS.perfil = async () => {
@@ -332,7 +358,7 @@ const trialText = (d) => !d ? '' : d === 365 ? ' El primer año es gratis.' : d 
 
 VIEWS.suscripcion = async () => {
   const s = ME.subscription, race = ME.user.role === 'race', demo = !ME.config.billingConfigured;
-  const perks = race
+  const incl = race
     ? ['Publica todas las ofertas de liebre que necesites.', 'Tus ofertas se muestran a los corredores mientras la suscripción esté activa.', 'Recibe solicitudes de corredores con la marca comprobada en Strava.']
     : ['Solicita todos los puestos de liebre que quieras.', 'Comprobamos tu marca con Strava para cada oferta.', 'Cobra lo que ofrece cada carrera (hotel, dinero, dorsal…).'];
   const STATUS = { active: 'Activa', trialing: 'En periodo de prueba', past_due: 'Pago pendiente', unpaid: 'Impagada', canceled: 'Cancelada', incomplete: 'Pago sin completar', incomplete_expired: 'Caducada', paused: 'En pausa', none: 'Sin suscripción' };
@@ -354,7 +380,7 @@ VIEWS.suscripcion = async () => {
   return `<div class="split"><section><h1>Suscripción ${race ? 'para carreras' : 'para corredores'}</h1>
    <p class="price">${eur(s.priceCents)} <small>al mes</small></p><p class="meta">Pago mensual, sin permanencia.${trialText(s.trialDays)}</p>
    <div class="box">${box}</div></section>
-   <section class="side"><h2>Qué incluye</h2><ul class="perks">${perks.map((p) => `<li>${p}</li>`).join('')}</ul></section></div>`;
+   <section class="side"><h2>Qué incluye</h2><ul class="incl">${incl.map((p) => `<li>${p}</li>`).join('')}</ul></section></div>`;
 };
 
 // ---------------- Administración ----------------
@@ -363,12 +389,12 @@ VIEWS.admin = async () => {
   const { races } = await api('/admin/races');
   const ST = { verificada: ['ok', 'Verificada'], rechazada: ['no', 'Rechazada'], pendiente: ['', 'Pendiente de revisar'] };
   const check = (ok, yes, no) => `<p class="fit ${ok ? 'ok' : 'no'}">${ok ? yes : no}</p>`;
-  return `<h1>Carreras registradas</h1>${races.length ? `<div class="list">${races.map((r) => `<article class="offer" style="grid-template-columns:minmax(0,1fr)"><div class="body"><h2>${esc(r.name)}</h2>
+  return `<h1>Carreras registradas</h1>${races.length ? `<div class="cards">${races.map((r) => `<article class="card"><div class="in"><div class="who2">${logo(r.name, r.logoUrl, r.modality)}<h2>${esc(r.name)}</h2></div>
    <p class="meta">${esc(MOD()[r.modality].name)}, ${esc(r.city)}, ${fdate(r.date)}</p>
    <p>${esc(r.organizer)}, ${esc(r.taxId)}<br>${esc(r.contact)}, ${esc(r.email)}<br><a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(r.website)}</a></p>
-   ${check(r.emailVerified, 'Correo confirmado', 'Correo sin confirmar')}${check(r.emailMatchesWebsite, 'El correo es del dominio de la web', 'El correo no es del dominio de la web')}${check(r.webVerified, 'Web comprobada', 'Web sin comprobar')}</div>
+   ${check(r.emailVerified, 'Correo confirmado', 'Correo sin confirmar')}${check(r.emailMatchesWebsite, 'El correo es del dominio de la web', 'El correo no es del dominio de la web')}${check(r.webVerified, 'Web comprobada', 'Web sin comprobar')}
    <div class="st ${ST[r.status][0]}">${ST[r.status][1]}${r.reviewNote ? `. ${esc(r.reviewNote)}` : ''}</div>
-   <div class="row">${r.status === 'verificada' ? '' : `<button data-review="${r.id}" data-status="verificada">Verificar</button>`}${r.status === 'rechazada' ? '' : `<button class="ghost" data-review="${r.id}" data-status="rechazada">Rechazar</button>`}</div></article>`).join('')}</div>` : empty('No hay carreras registradas.')}`;
+   <div class="row">${r.status === 'verificada' ? '' : `<button data-review="${r.id}" data-status="verificada">Verificar</button>`}${r.status === 'rechazada' ? '' : `<button class="ghost" data-review="${r.id}" data-status="rechazada">Rechazar</button>`}</div></div></article>`).join('')}</div>` : empty('No hay carreras registradas.')}`;
 };
 
 // ---------------- Eventos ----------------
@@ -384,12 +410,26 @@ function showErr(f, e) {
 }
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 
+// Encaja el logo en un cuadrado blanco de 256 px antes de enviarlo.
+async function sendLogo(file) {
+  const img = await createImageBitmap(file).catch(() => { throw new Error('No se pudo leer la imagen. Usa un archivo JPG, PNG o WebP.'); });
+  const n = 256, c = document.createElement('canvas'), x = c.getContext('2d'), k = Math.min(n / img.width, n / img.height);
+  c.width = c.height = n;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, n, n);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (n - img.width * k) / 2, (n - img.height * k) / 2, img.width * k, img.height * k);
+  await api('/race/logo', { method: 'PUT', body: { data: c.toDataURL('image/jpeg', 0.9).split(',')[1] } });
+}
+
 const SUBMIT = {
   async login(f) { await api('/login', { body: formData(f) }); await refresh(); go('#'); },
   async 'race-signup'(f) {
     const d = formData(f);
     await api('/register/race', { body: { ...d, race: { name: d.rname, city: d.city, date: d.date, modality: d.modality, distances: [...f.querySelectorAll('[name=dist]:checked')].map((x) => x.value), organizer: d.organizer, taxId: d.taxId, website: d.website } } });
-    await refresh(); go('#verificacion'); toast('Cuenta creada. Te hemos enviado un código al correo.');
+    let msg = 'Cuenta creada. Te hemos enviado un código al correo.';
+    const file = f.querySelector('#logo').files[0];
+    if (file) await sendLogo(file).catch(() => { msg = 'Cuenta creada, pero no se pudo subir el logo. Prueba otra vez desde aquí.'; });
+    await refresh(); go('#verificacion'); toast(msg);
   },
   async 'runner-signup'(f) { await api('/register/runner', { body: formData(f) }); await refresh(); go('#perfil'); toast('Cuenta creada. Ahora conecta tu Strava.'); },
   async 'email-code'(f) { await api('/email/verify', { body: formData(f) }); await refresh(); render(); toast('Correo confirmado.'); },
@@ -406,12 +446,20 @@ document.addEventListener('submit', async (e) => {
 });
 
 document.addEventListener('input', (e) => { if (e.target.closest('[data-form=offer]')) pubPreview(); });
-document.addEventListener('change', (e) => { if (e.target.name === 'modality') $('dists').innerHTML = raceDistances(e.target.value); });
+document.addEventListener('change', async (e) => {
+  if (e.target.name === 'modality') $('dists').innerHTML = raceDistances(e.target.value);
+  if (e.target.matches('[data-logo]') && e.target.files[0]) {
+    try { await sendLogo(e.target.files[0]); await refresh(); render(); toast('Logo guardado.'); } catch (err) { toast(err.message); }
+  }
+});
 
 const CLICK = {
   skip() { $('view').focus(); },
   async copy(el) { await navigator.clipboard.writeText(el.dataset.copy); toast('Etiqueta copiada.'); },
-  flag(el) { paintFlag(Number(el.dataset.flag)); },
+  async nologo() {
+    if (!await ask('¿Quitar el logo?', 'En tus ofertas saldrán las iniciales de la carrera.', 'Quitar logo')) return;
+    await api('/race/logo', { method: 'DELETE' }); await refresh(); render(); toast('Logo quitado.');
+  },
   async logout() { await api('/logout', { method: 'POST' }); await refresh(); go('#'); },
   async resend() { await api('/email/send-code', { method: 'POST' }); toast('Código reenviado.'); },
   async checkweb() { const r = await api('/race/check-website', { method: 'POST' }); await refresh(); render(); toast(r.verified ? 'Web comprobada. ¡Carrera verificada!' : 'Web comprobada.'); },
@@ -469,20 +517,19 @@ addEventListener('hashchange', () => refresh().then(render).catch((e) => toast(e
 
 // ---------------- Portada ----------------
 
-// Banderas de ejemplo: al elegir una, el asfalto dice a qué ritmo corre esa liebre.
-const FLAGS = [
-  { mod: 'ruta', t: 2400, km: 10, label: '10 km', where: 'en 10 km', h: 330 },
-  { mod: 'pista', t: 960, km: 5, label: '5000 m', where: 'en 5000 m en pista', h: 270 },
-  { mod: 'ruta', t: 5400, km: 21.0975, label: 'Media', where: 'en media maratón', h: 380 },
-  { mod: 'trail', t: 11400, km: 24, label: '24 km', where: 'en un trail de 24 km', h: 300 },
-  { mod: 'ruta', t: 3000, km: 10, label: '10 km', where: 'en 10 km', h: 350 },
-];
-function paintFlag(i) {
-  const f = FLAGS[i];
-  document.querySelectorAll('[data-flag]').forEach((b, n) => b.setAttribute('aria-pressed', n === i));
-  $('paint').textContent = `Liebre de ${ft(f.t)} ${f.where}: a ${ft(f.t / f.km)} el kilómetro`.replace(/(\d) (?=km|m )/g, '$1\u00a0');
+{
+  const cx = 250, cy = 210, rs = [110, 140, 170, 200, 230];
+  const half = (r) => `M640 ${cy - r}H${cx}A${r} ${r} 0 0 0 ${cx} ${cy + r}H640`;
+  let s = `<path d="${half(236)}Z" fill="#a52f19"/><path d="${half(rs[0])}Z" fill="#2f7d4a"/>`;
+  s += rs.map((r) => `<path d="${half(r)}" fill="none" stroke="#fff" stroke-width="3" stroke-opacity=".9"/>`).join('');
+  s += [1, 2, 3, 4].map((i) => `<text x="606" y="${cy + rs[i - 1] + 22}" fill="#fff" font-size="19" text-anchor="middle" font-family="Bowlby One">${i}</text>`).join('');
+  const fx = 480;
+  for (let y = cy - rs[4]; y < cy - rs[0]; y += 10) for (let c = 0; c < 2; c++) s += `<rect x="${fx + c * 10}" y="${y}" width="10" height="10" fill="${((y / 10 | 0) + c) % 2 ? '#1a1412' : '#fff'}"/>`;
+  s += `<text x="${fx + 10}" y="${cy - rs[0] + 26}" fill="#fff" font-size="15" text-anchor="middle" font-family="Bowlby One">META</text>`;
+  // Las liebres van en el sentido de la carrera: hacia la izquierda arriba y hacia la derecha abajo.
+  s += hare(405, cy - rs[2] + 17, 0.2, '#ffd23f', '#8f2815', 'scale(-1 1)') + hare(300, cy - rs[1] + 17, 0.2, '#fff', '#8f2815', 'scale(-1 1)')
+    + hare(cx - 186, cy + 6, 0.2, '#ffd23f', '#8f2815', 'rotate(90)') + hare(330, cy + rs[2] + 14, 0.2, '#fff', '#8f2815');
+  $('trackG').innerHTML = s;
 }
-$('flags').innerHTML = FLAGS.map((f, i) => `<button type="button" class="flag ${f.mod}${f.t >= 3600 ? ' long' : ''}" data-flag="${i}" style="--h:${f.h};--i:${i}"><b>${ft(f.t)}</b><span>${f.label}</span></button>`).join('');
-paintFlag(0);
 
 refresh().then(render).catch((e) => { document.body.innerHTML = `<p style="padding:24px">No se pudo conectar con el servidor: ${esc(e.message)}</p>`; });
