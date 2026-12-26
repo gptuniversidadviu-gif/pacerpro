@@ -26,16 +26,11 @@ const dname = (o) => o.distance === 'trail' ? `Trail de ${nf(o.km)} km y ${nf(o.
 const modOf = (o) => o.modality || (o.distance === 'trail' ? 'trail' : String(o.distance).startsWith('P') ? 'pista' : 'ruta');
 const para = (o) => o.distance === 'trail' ? `${nf(o.km)}&nbsp;km de trail` : esc(dname(o).replace(/^M/, 'm').replace(/ (?=km|m$)/, '\u00a0'));
 
-// Liebre del cartel. x, y y escala dentro del SVG que la contiene.
+// Liebre de la portada. x, y y escala dentro del SVG que la contiene.
 const hare = (x, y, k, fill, tail, turn = '') => `<g transform="translate(${x} ${y}) ${turn} scale(${k})" fill="${fill}" stroke="${fill}" stroke-linecap="round" stroke-linejoin="round"><path d="M-62 6C-60-26-20-36 14-26 34-20 46-22 58-34 66-46 86-48 98-36 108-28 112-20 104-14 92-8 80-6 70 2 58 20 34 26 8 24-10 24-20 34-38 32-56 30-64 20-62 6Z" stroke="none"/><path d="M72-40C54-58 30-76 8-80 14-64 40-44 64-34ZM82-42C72-64 54-88 34-98 34-80 54-54 72-38Z" stroke="none"/><path d="M-40 22C-58 30-74 40-104 38M-30 26C-44 44-60 54-88 58M44 14C66 22 84 22 108 10M34 18C54 34 76 38 100 32" fill="none" stroke-width="11"/><circle cx="-64" cy="-4" r="10" fill="${tail}" stroke="none"/><circle cx="86" cy="-32" r="3.6" fill="${tail}" stroke="none"/></g>`;
 
-// Ilustración de cada modalidad: ciudad, pista o monte. Va pegada a la derecha del cartel.
-const ART = {
-  ruta: `<circle cx="112" cy="62" r="46" fill="#f2541b"/><path d="M16 160V88h22V68h28v24h16V48l13-15 13 15v44h16V62h22v40h40v58z" fill="#b8402a"/><path d="M-900 138Q-200 92 200 130V160H-900z" fill="#0e5140"/>${hare(96, 122, 0.46, '#5b2a1e', '#fff')}`,
-  pista: `<g fill="none" stroke="#fff" stroke-width="3.5">${[0, 1, 2, 3].map((i) => `<rect x="${20 + i * 17}" y="${14 + i * 17}" width="300" height="${132 - i * 34}" rx="${66 - i * 17}"/>`).join('')}</g>${hare(118, 24, 0.24, '#ffd23f', '#8f2815', 'scale(-1 1)')}`,
-  trail: '<path d="M0 160L92 34l30 42 22-18 90 102z" fill="#0e5140"/><path d="M92 34L74 59l13-6 11 11 10-7z" fill="#fff"/>',
-};
-const poster = (o, tag = 'h2') => `<div class="poster ${modOf(o)}"><svg viewBox="0 0 200 160" aria-hidden="true">${ART[modOf(o)]}</svg><${tag}><b>${ft(o.target_s)}</b><span>${o.distance === 'trail' ? `${nf(o.km)} km de trail` : esc(dname(o))}</span></${tag}></div>`;
+// Cabecera de la ficha de una oferta: el tiempo en grande y la distancia.
+const poster = (o, tag = 'h2') => `<${tag} class="poster"><b>${ft(o.target_s)}</b><span>${o.distance === 'trail' ? `${nf(o.km)} km de trail` : esc(dname(o))}</span></${tag}>`;
 
 // Logo de la carrera, o sus iniciales si aún no lo ha subido.
 const initials = (n) => String(n).split(/\s+/).filter((w) => !/^(de|del|la|las|el|los|y|e|i)$/i.test(w)).slice(0, 2).map((w) => (/^\d/.test(w) ? w.slice(0, 3) : w[0])).join(' ').replace(/^(\D) (\D)$/, '$1$2').split(' ')[0].toUpperCase();
@@ -233,8 +228,7 @@ VIEWS.verificacion = async () => {
     : 'El equipo de PacerPro la hará a mano en 1 o 2 días, porque tu correo no es del dominio de la web.'}</p>`)}
    </ol></section>
    <section class="side">${r.status === 'verificada' ? '<h2>Todo listo</h2><p>Publica el ritmo que necesitas.</p><div><a class="btn" href="#publicar">Publicar oferta</a></div>'
-    : '<details><summary>Por qué pedimos estos datos</summary><p>Los corredores van a viajar y a correr para ti. Así saben que la carrera existe y que quien la registra la organiza.</p></details>'}</section></div>
-   <svg class="hill" viewBox="0 0 390 130" aria-hidden="true"><path d="M0 96Q150 30 390 92V130H0z" fill="#0e5140"/>${hare(285, 52, 0.6, '#8a3a22', '#fff')}</svg>`;
+    : '<details><summary>Por qué pedimos estos datos</summary><p>Los corredores van a viajar y a correr para ti. Así saben que la carrera existe y que quien la registra la organiza.</p></details>'}</section></div>`;
 };
 
 VIEWS.ofertas = async () => (ME.user.role === 'race' ? raceOffers() : runnerOffers());
@@ -253,7 +247,7 @@ async function raceOffers() {
   const warn = subOn() ? '' : `<div class="banner">Tu suscripción no está activa y los corredores no ven tus ofertas. <a href="#suscripcion">Activar suscripción</a></div>`;
   if (!offers.length) return `<h1>Mis ofertas</h1>${warn}${ME.race.status === 'verificada' ? empty('Publica tu primera oferta y verás aquí quién se apunta.', '#publicar', 'Publicar oferta') : empty('Podrás publicar ofertas cuando tu carrera esté verificada.', '#verificacion', 'Ver verificación')}`;
   return `<h1>Mis ofertas</h1>${warn}<div class="cards">${offers.map((o) => `<article class="card">
-   ${poster({ ...o, modality: ME.race.modality })}
+   ${poster(o)}
    <div class="in"><p class="lead">${o.filled} de ${pl(o.spots, 'plaza cubierta', 'plazas cubiertas')}</p>
     ${perks(o)}${o.extras ? `<p class="meta">Incluye: ${esc(o.extras)}</p>` : ''}
    ${o.applicants.length ? `<ul class="cands">${o.applicants.map((a) => candidate(a, o)).join('')}</ul>` : '<p class="meta">Aún no hay solicitudes.</p>'}
