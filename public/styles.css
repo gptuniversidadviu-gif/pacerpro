@@ -1,7 +1,7 @@
 @font-face{font-family:"Bowlby One";src:url(/fonts/bowlby-one-latin-400.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(/fonts/figtree-latin-wght.woff2) format("woff2");font-weight:300 900;font-display:swap}
 
-/* Fondo blanco con verde monte y rojo tartán. La portada usa siempre el rojo de la pista.
+/* Fondo blanco con verde monte y rojo tartán. La portada usa el rojo de la pista.
    Siempre en claro: para recuperar el modo oscuro, color-scheme:light dark. */
 :root{
  color-scheme:light;
@@ -53,28 +53,81 @@ fieldset{border:0;margin:0;padding:0}
 .note{color:var(--mute);font-size:15px;max-width:65ch}
 .brand{display:inline-flex;align-items:center;min-height:48px;font:400 21px/1 var(--big);color:var(--title);text-decoration:none}
 
-/* Portada: la pista de atletismo */
-#landing{background:var(--red2);color:#fff;min-height:100dvh}
+/* Portada: cabe entera en la pantalla. Por capas: fondo, título gigante, corredores y calles.
+   Las capas de los corredores van en porcentajes de la foto original (1024 x 1536), y así encajan siempre. */
+#landing{background:var(--red);color:#fff;overflow:clip}
+#landing main{position:relative;height:100vh;height:100svh;min-height:500px;display:grid;grid-template-rows:minmax(0,1fr) auto}
 #landing :focus-visible{outline-color:#fff}
-.hero{background:var(--red);padding-top:max(28px,env(safe-area-inset-top));overflow:clip}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:center}
-.bibmark{display:inline-block;background:var(--sun);color:#1a1412;font:400 18px/1 var(--big);padding:9px 11px;border-radius:14px}
-.hero h1{font-size:clamp(46px,5.6vw,72px);color:#fff;margin-top:26px}
-.hero p{font-size:20px;max-width:30ch;margin:16px 0 24px}
 .sun{background:var(--sun);border-color:var(--sun);color:#1a1412}.sun:hover{background:#fff;border-color:#fff}
-.track{width:100%;height:auto;display:block;margin-bottom:-4px}
-.lanes{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
-.lane{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 22px;align-items:center;padding:24px 0;border-top:3px solid rgb(255 255 255/.8)}
-.lane:last-child{border-bottom:3px solid rgb(255 255 255/.8)}
-.num{background:var(--sun);color:#1a1412;font:400 32px/1 var(--big);width:64px;height:64px;display:grid;place-items:center;border-radius:12px}
-.lane h2{font:400 clamp(23px,3vw,30px)/1.1 var(--big);margin-bottom:6px}
-.lane p{max-width:60ch}
-.white{background:#fff;border-color:#fff;color:var(--red2)}.white:hover{background:var(--sun);border-color:var(--sun);color:#1a1412}
-.line{background:transparent;border-color:#fff}.line:hover{background:#fff;border-color:#fff;color:var(--red2)}
-@media(max-width:760px){
- .hero .wrap{grid-template-columns:minmax(0,1fr)}
- .lane{grid-template-columns:auto minmax(0,1fr);gap:16px}
- .lane .btn{grid-column:1/-1}
+.login{position:absolute;z-index:3;top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));min-height:46px;padding-inline:18px;font-size:16px}
+#landing .login:focus-visible{outline-color:var(--red2)}
+.stage{--w:max(100cqw,66.67cqh);--cx:50%;container-type:size;position:relative;overflow:clip;background:#e7d7cb}
+.scene{position:absolute;bottom:0;left:var(--cx);width:var(--w);aspect-ratio:2/3;margin-left:calc(var(--w)/-2);margin-bottom:calc(var(--w)*-.07)}
+.scene img{position:absolute;height:auto}
+.far img{inset:0;width:100%;height:100%}
+.far::before,.far::after{content:"";position:absolute;top:0;bottom:0;width:100vw;background:url(/portada/lado.webp) 0 0/100% 100%}
+.far::before{right:calc(100% - 1px)}.far::after{left:calc(100% - 1px)}
+.stage h1{position:absolute;left:16px;right:16px;bottom:calc(var(--w)*.585);top:calc(74px + env(safe-area-inset-top));display:grid;grid-template-rows:2fr 3fr;gap:8px;color:var(--red)}
+.stage h1 svg{display:block;width:100%;height:100%;fill:currentColor;overflow:visible}
+.glow{position:absolute;bottom:calc(var(--w)*.25);left:calc(var(--cx) + var(--w)*.02);width:var(--w);aspect-ratio:1;background:radial-gradient(circle,rgb(255 226 140/.75),rgb(255 190 90/.28) 32%,transparent 66%);mix-blend-mode:screen;pointer-events:none}
+.streaks{position:absolute;inset:0 -60% 0 0;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,#fff) 10% 38%/34% 3px,linear-gradient(90deg,transparent,#fff) 60% 52%/46% 2px,linear-gradient(90deg,transparent,#ffd23f) 0 63%/52% 4px,linear-gradient(90deg,transparent,#fff) 40% 74%/40% 3px,linear-gradient(90deg,transparent,#fff) 75% 88%/50% 5px;background-repeat:no-repeat}
+/* Con el dedo, el ratón o la inclinación del móvil, cada capa se mueve un poco distinto */
+.far{translate:calc(var(--px,0)*-5px) calc(var(--py,0)*-3px);scale:1.03}
+.stage h1{translate:calc(var(--px,0)*-8px) calc(var(--py,0)*-4px)}
+.near img{translate:calc(var(--px,0)*(9px - var(--i)*1.5px)) calc(var(--py,0)*3px)}
+
+.lanes{position:relative;z-index:2;list-style:none;margin:0;padding:0 0 env(safe-area-inset-bottom);background:var(--red);transform:skewY(-2deg);transform-origin:0 100%;box-shadow:0 60px 0 var(--red)}
+.lanes li{border-top:3px solid #fff}
+.lanes a{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;min-height:55px;padding:5px max(20px,env(safe-area-inset-right)) 5px max(20px,env(safe-area-inset-left));color:#fff;text-decoration:none;touch-action:manipulation;overflow:hidden}
+.lanes a::before{content:"";position:absolute;inset:0;background:var(--sun);transform:translateX(-101%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.lanes a>*{position:relative;transition:color .15s}
+.lanes a:active::before,.lanes a.on::before{transform:none}
+.lanes a:active,.lanes a.on{color:#1a1412}
+.lanes a:active .num,.lanes a.on .num{background:var(--red2);color:#fff}
+@media(hover:hover){.lanes a:hover::before{transform:none}.lanes a:hover{color:#1a1412}.lanes a:hover .num{background:var(--red2);color:#fff}}
+.lanes a:focus-visible{outline-offset:-5px}
+.lanes b{font:400 clamp(20px,6vw,30px)/1.1 var(--big)}
+.lanes a>span:last-child{font-weight:700}
+.num{background:var(--sun);color:#1a1412;font:400 22px/1 var(--big);width:42px;height:42px;display:grid;place-items:center;border-radius:10px}
+
+/* Entrada: el título crece desde el horizonte, sale la liebre y detrás el grupo, y las calles entran en orden.
+   Al elegir una calle, los corredores salen disparados. */
+@media(prefers-reduced-motion:no-preference){
+ .far img,.stage h1 path,.near img,.glow,.streaks{animation-play-state:paused}
+ .far{animation:plano 2.2s cubic-bezier(.16,1,.3,1) backwards}
+ .stage h1 path{transform-box:fill-box;transform-origin:50% 100%;animation:crece .7s cubic-bezier(.2,1.3,.4,1) calc(var(--n)*45ms) backwards paused}
+ .near img{animation:llega .95s cubic-bezier(.12,.9,.25,1) calc(.3s + var(--i)*.13s) backwards paused}
+ .glow{animation:luz 2.4s ease-out .2s backwards paused}
+ .streaks{animation:estela .8s ease-in .25s backwards paused}
+ .ready .stage *{animation-play-state:running}
+ .lanes li{animation:calle .6s cubic-bezier(.16,1,.3,1) calc(var(--n)*.08s) backwards}
+ .go .near img{animation:sale .42s cubic-bezier(.6,0,.9,.4) calc(var(--i)*22ms) forwards}
+ .go .streaks{animation:estela .45s ease-in}
+}
+@keyframes plano{from{transform:scale(1.12)}}
+@keyframes crece{from{transform:scaleY(0)}}
+@keyframes llega{from{transform:translateX(-115cqw) skewX(-8deg)}}
+@keyframes luz{from{opacity:0;transform:scale(.4)}}
+@keyframes estela{from{opacity:1;transform:translateX(-100%)}to{opacity:.7;transform:translateX(70%)}}
+@keyframes calle{from{transform:translateX(-100%)}}
+@keyframes sale{to{transform:translateX(115cqw) skewX(-8deg)}}
+
+/* Si sobra poco cielo, el título va en una línea */
+@container (min-aspect-ratio:5/6){.stage h1{grid-template:minmax(0,1fr)/5.1fr 3.1fr}}
+@media(max-width:350px){
+ .lanes a{gap:10px;min-height:50px}.lanes b{font-size:17px}.lanes a>span:last-child{font-size:15px}
+ .num{width:36px;height:36px;font-size:19px}
+}
+@media(min-width:761px) and (orientation:landscape){
+ #landing main{grid-template-rows:minmax(0,1fr);min-height:360px}
+ .stage,.lanes{grid-area:1/1}
+ .stage{--w:66.67cqh;--cx:calc(100% - var(--w)/2);--l:clamp(42px,8.6svh,84px);--b:max(var(--w)*.585,4*var(--l) + 24px)}
+ .stage h1{top:auto;bottom:var(--b);height:min(100cqh - var(--b) - 84px,21cqw);left:3cqw;right:3cqw;grid-template:minmax(0,1fr)/5.1fr 3.1fr;gap:1.2cqw}
+ .login{top:20px;right:3vw;min-height:50px;padding-inline:26px;font-size:18px}
+ .lanes{align-self:end;width:calc(100vw - 66.67svh);transform:none;box-shadow:none;border-right:3px solid #fff}
+ .lanes a{min-height:clamp(42px,8.6svh,84px);padding:2px 3vw}
+ .lanes b{font-size:clamp(20px,4svh,32px)}
+ .num{width:clamp(34px,6svh,48px);height:clamp(34px,6svh,48px)}
 }
 
 /* Aplicación */

@@ -26,9 +26,6 @@ const dname = (o) => o.distance === 'trail' ? `Trail de ${nf(o.km)} km y ${nf(o.
 const modOf = (o) => o.modality || (o.distance === 'trail' ? 'trail' : String(o.distance).startsWith('P') ? 'pista' : 'ruta');
 const para = (o) => o.distance === 'trail' ? `${nf(o.km)}&nbsp;km de trail` : esc(dname(o).replace(/^M/, 'm').replace(/ (?=km|m$)/, '\u00a0'));
 
-// Liebre de la portada. x, y y escala dentro del SVG que la contiene.
-const hare = (x, y, k, fill, tail, turn = '') => `<g transform="translate(${x} ${y}) ${turn} scale(${k})" fill="${fill}" stroke="${fill}" stroke-linecap="round" stroke-linejoin="round"><path d="M-62 6C-60-26-20-36 14-26 34-20 46-22 58-34 66-46 86-48 98-36 108-28 112-20 104-14 92-8 80-6 70 2 58 20 34 26 8 24-10 24-20 34-38 32-56 30-64 20-62 6Z" stroke="none"/><path d="M72-40C54-58 30-76 8-80 14-64 40-44 64-34ZM82-42C72-64 54-88 34-98 34-80 54-54 72-38Z" stroke="none"/><path d="M-40 22C-58 30-74 40-104 38M-30 26C-44 44-60 54-88 58M44 14C66 22 84 22 108 10M34 18C54 34 76 38 100 32" fill="none" stroke-width="11"/><circle cx="-64" cy="-4" r="10" fill="${tail}" stroke="none"/><circle cx="86" cy="-32" r="3.6" fill="${tail}" stroke="none"/></g>`;
-
 // Cabecera de la ficha de una oferta: el tiempo en grande y la distancia.
 const poster = (o, tag = 'h2') => `<${tag} class="poster"><b>${ft(o.target_s)}</b><span>${o.distance === 'trail' ? `${nf(o.km)} km de trail` : esc(dname(o))}</span></${tag}>`;
 
@@ -610,18 +607,42 @@ addEventListener('hashchange', () => refresh().then(render).catch((e) => toast(e
 // ---------------- Portada ----------------
 
 {
-  const cx = 250, cy = 210, rs = [110, 140, 170, 200, 230];
-  const half = (r) => `M640 ${cy - r}H${cx}A${r} ${r} 0 0 0 ${cx} ${cy + r}H640`;
-  let s = `<path d="${half(236)}Z" fill="#a52f19"/><path d="${half(rs[0])}Z" fill="#2f7d4a"/>`;
-  s += rs.map((r) => `<path d="${half(r)}" fill="none" stroke="#fff" stroke-width="3" stroke-opacity=".9"/>`).join('');
-  s += [1, 2, 3, 4].map((i) => `<text x="606" y="${cy + rs[i - 1] + 22}" fill="#fff" font-size="19" text-anchor="middle" font-family="Bowlby One">${i}</text>`).join('');
-  const fx = 480;
-  for (let y = cy - rs[4]; y < cy - rs[0]; y += 10) for (let c = 0; c < 2; c++) s += `<rect x="${fx + c * 10}" y="${y}" width="10" height="10" fill="${((y / 10 | 0) + c) % 2 ? '#1a1412' : '#fff'}"/>`;
-  s += `<text x="${fx + 10}" y="${cy - rs[0] + 26}" fill="#fff" font-size="15" text-anchor="middle" font-family="Bowlby One">META</text>`;
-  // Las liebres van en el sentido de la carrera: hacia la izquierda arriba y hacia la derecha abajo.
-  s += hare(405, cy - rs[2] + 17, 0.2, '#ffd23f', '#8f2815', 'scale(-1 1)') + hare(300, cy - rs[1] + 17, 0.2, '#fff', '#8f2815', 'scale(-1 1)')
-    + hare(cx - 186, cy + 6, 0.2, '#ffd23f', '#8f2815', 'rotate(90)') + hare(330, cy + rs[2] + 14, 0.2, '#fff', '#8f2815');
-  $('trackG').innerHTML = s;
+  const land = $('landing'), stage = $('stage');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // La entrada empieza cuando las capas están listas, o a los 2,5 s si la red va lenta.
+  const start = () => land.classList.add('ready');
+  const imgs = [...stage.querySelectorAll('img')];
+  new MutationObserver((_, o) => {
+    if (land.hidden) return;
+    o.disconnect();
+    Promise.race([Promise.allSettled(imgs.map((i) => { i.loading = 'eager'; return i.decode(); })), new Promise((ok) => setTimeout(ok, 2500))]).then(start);
+  }).observe(land, { attributes: true, attributeFilter: ['hidden'] });
+
+  // Profundidad: --px y --py van de -1 a 1.
+  let tick = 0;
+  const tilt = (x, y) => {
+    if (calm.matches || land.hidden || tick) return;
+    tick = requestAnimationFrame(() => { tick = 0; for (const [k, v] of [['--px', x], ['--py', y]]) stage.style.setProperty(k, Math.max(-1, Math.min(1, v)).toFixed(3)); });
+  };
+  land.addEventListener('pointermove', (e) => tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1));
+  let base = null; // la postura en la que se sujeta el móvil es el centro
+  addEventListener('deviceorientation', (e) => {
+    if (e.gamma === null || e.beta === null) return;
+    base ||= [e.gamma, e.beta];
+    tilt((e.gamma - base[0]) / 18, (e.beta - base[1]) / 18);
+  });
+
+  // Al elegir una calle, los corredores salen y después se abre la pantalla.
+  const back = () => { land.classList.remove('go'); land.querySelector('.lanes .on')?.classList.remove('on'); };
+  land.addEventListener('click', (e) => {
+    const a = e.target.closest('.lanes a');
+    if (!a || calm.matches || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (land.classList.contains('go')) return;
+    a.classList.add('on'); land.classList.add('go');
+    setTimeout(() => { location.href = a.href; setTimeout(back, 400); }, 430);
+  });
+  addEventListener('pageshow', back);
 }
 
 refresh().then(render).catch((e) => { document.body.innerHTML = `<p style="padding:24px">No se pudo conectar con el servidor: ${esc(e.message)}</p>`; });
