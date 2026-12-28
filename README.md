@@ -41,6 +41,14 @@ Pruebas: `TEST_DATABASE_URL=postgres://.../pacerpro_test npm test` (borra esa ba
 
 Al arrancar, el servidor crea 5 carreras inventadas con 12 ofertas (`server/demo.js`), todas con "(prueba)" en el nombre. Solo las crea una vez. Para borrarlas, junto con las solicitudes que hayan recibido, pon `DEMO_DATA=off` y reinicia.
 
+## Correos
+
+Se envía un correo con el código de confirmación de la cuenta y cuando cambia una plaza (`server/notify.js`):
+- A la carrera, cuando el corredor elegido acepta la plaza, la rechaza o avisa de que ya no puede ir.
+- Al corredor, cuando la carrera le elige, cubre las plazas con otras personas o deshace su elección.
+
+Sin clave, los correos solo se escriben en el log. Para enviarlos de verdad con [Brevo](https://www.brevo.com) pon `BREVO_API_KEY` y `MAIL_FROM` (un remitente verificado en Brevo). También funciona Resend con `RESEND_API_KEY`, pero sin dominio propio solo escribe a tu propia dirección. Los enlaces usan `BASE_URL` o, en Render, la dirección del servicio.
+
 ## Strava
 
 1. Crea una app en https://www.strava.com/settings/api.

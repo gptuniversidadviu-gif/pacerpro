@@ -100,11 +100,16 @@ CREATE TABLE IF NOT EXISTS applications (
   offer_id    INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   message     TEXT,
-  status      TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'elegida', 'no seleccionada')),
+  status      TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'elegida', 'aceptada', 'rechazada', 'no seleccionada')),
   checked_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (offer_id, user_id)
 );
+
+-- La carrera elige ('elegida') y el corredor responde ('aceptada' o 'rechazada'). Amplía las bases de datos anteriores.
+ALTER TABLE applications DROP CONSTRAINT IF EXISTS applications_status_check;
+ALTER TABLE applications ADD CONSTRAINT applications_status_check
+  CHECK (status IN ('pendiente', 'elegida', 'aceptada', 'rechazada', 'no seleccionada'));
 
 -- Suscripción mensual (una por cuenta). Se actualiza con los webhooks de Stripe.
 CREATE TABLE IF NOT EXISTS subscriptions (

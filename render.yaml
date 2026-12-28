@@ -24,9 +24,10 @@ services:
       # Correos (separados por comas) de las cuentas que pueden verificar carreras a mano.
       - key: ADMIN_EMAILS
         sync: false
-      # Opcional: clave de Resend para enviar los códigos por correo. Sin ella se escriben en el log.
-      - key: RESEND_API_KEY
+      # Correo: clave de API de Brevo (o RESEND_API_KEY, de Resend). Sin ella los correos se escriben en el log.
+      - key: BREVO_API_KEY
         sync: false
+      # Remitente verificado en el servicio de correo, p. ej. PacerPro <hola@tudominio.es>
       - key: MAIL_FROM
         sync: false
       # Stripe (https://dashboard.stripe.com/apikeys). Sin STRIPE_SECRET_KEY la suscripción funciona en modo demostración, sin cobrar.

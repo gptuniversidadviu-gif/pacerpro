@@ -277,9 +277,10 @@ VIEWS.verificacion = async () => {
 VIEWS.ofertas = async () => (ME.user.role === 'race' ? raceOffers() : runnerOffers());
 
 function candidate(a, o) {
-  const action = a.status === 'elegida' ? `<span class="chosen">Elegida</span><button class="ghost" data-unpick="${a.id}" aria-label="Deshacer la elección de ${esc(a.name)}">Deshacer</button>`
+  const has = a.status === 'elegida' || a.status === 'aceptada';
+  const action = has ? `<span class="chosen">${a.status === 'aceptada' ? 'Plaza aceptada' : 'Sin responder'}</span><button class="ghost" data-unpick="${a.id}" data-accepted="${a.status === 'aceptada' ? esc(a.name) : ''}" aria-label="Deshacer la elección de ${esc(a.name)}">Deshacer</button>`
     : a.status === 'pendiente' && o.filled < o.spots ? `<button data-pick="${a.id}" aria-label="Elegir a ${esc(a.name)}">Elegir</button>`
-      : `<span class="meta">${a.status === 'no seleccionada' ? 'No seleccionada' : 'Pendiente'}</span>`;
+      : `<span class="meta">${{ 'no seleccionada': 'No seleccionada', rechazada: 'Rechazó la plaza' }[a.status] || 'Pendiente'}</span>`;
   return `<li><div><b>${esc(a.name)}</b><p class="meta">${esc(a.city)}${a.club ? `, ${esc(a.club)}` : ''}</p>
      <p class="fit ok">Cumple la marca, comprobado el ${fdate(a.checked_at)}</p>
      ${a.message ? `<p>«${esc(a.message)}»</p>` : ''}</div><div class="do">${action}</div></li>`;
@@ -340,7 +341,7 @@ function parseTime(v) { const p = String(v).trim().split(':'); if (!p.length || 
 
 // ---------------- Vistas de corredor ----------------
 
-const APP_ST = { elegida: ['ok', '¡Te han elegido!'], 'no seleccionada': ['', 'No seleccionada esta vez'], pendiente: ['', 'Solicitud enviada, pendiente de respuesta'] };
+const APP_ST = { elegida: ['ok', '¡Te han elegido!'], aceptada: ['ok', 'Has aceptado la plaza'], rechazada: ['', 'Has rechazado la plaza'], 'no seleccionada': ['', 'No seleccionada esta vez'], pendiente: ['', 'Solicitud enviada, pendiente de respuesta'] };
 const appStatus = (st) => { const [c, t] = APP_ST[st] || ['', esc(st)]; return `<div class="st ${c}">${t}</div>`; };
 
 async function runnerOffers() {
@@ -357,7 +358,7 @@ async function offerView(id) {
   const o = (await api('/offers')).offers.find((x) => String(x.id) === id);
   if (!o) return `<h1>Oferta no disponible</h1>${empty('La carrera la ha retirado o ya ha pasado.', '#ofertas', 'Ver ofertas')}`;
   let act;
-  if (o.application) act = `${appStatus(o.application.status)}<a class="btn ghost" href="#solicitudes">Ver mis solicitudes</a>`;
+  if (o.application) act = `${appStatus(o.application.status)}<a class="btn ghost" href="#solicitudes">${o.application.status === 'elegida' ? 'Responder' : 'Ver mis solicitudes'}</a>`;
   else if (o.filled >= o.spots) act = '<div class="st">Las plazas ya están cubiertas.</div>';
   else if (!ME.runner.connected) act = '<div class="st">Conecta tu Strava para saber si puedes solicitarla.</div><a class="btn" href="#perfil">Conectar Strava</a>';
   else if (!o.eligible) act = `<div class="st no">${esc(o.why)}</div>`;
@@ -375,7 +376,9 @@ VIEWS.solicitudes = async () => {
   const { applications } = await api('/applications');
   if (!applications.length) return `<h1>Mis solicitudes</h1>${empty('Cuando solicites un puesto, verás aquí la respuesta de la carrera.', '#ofertas', 'Ver ofertas')}`;
   return `<h1>Mis solicitudes</h1><ul class="rows">${applications.map((a) => `<li><div class="item">${rowBody(a, perks)}</div><div class="act">${appStatus(a.status)}
-   ${a.status === 'pendiente' ? `<button class="ghost" data-withdraw="${a.id}" aria-label="Retirar solicitud a ${esc(a.race_name)}">Retirar solicitud</button>` : ''}</div></li>`).join('')}</ul>`;
+   ${a.status === 'pendiente' ? `<button class="ghost" data-withdraw="${a.id}" aria-label="Retirar solicitud a ${esc(a.race_name)}">Retirar solicitud</button>` : ''}
+   ${a.open && a.status === 'elegida' ? `<div class="row"><button data-accept="${a.id}" aria-label="Aceptar la plaza en ${esc(a.race_name)}">Aceptar plaza</button><button class="ghost" data-reject="${a.id}" aria-label="Rechazar la plaza en ${esc(a.race_name)}">Rechazar</button></div>` : ''}
+   ${a.open && a.status === 'aceptada' ? `<button class="ghost" data-reject="${a.id}" aria-label="Avisar de que no puedo ir a ${esc(a.race_name)}">Ya no puedo ir</button>` : ''}</div></li>`).join('')}</ul>`;
 };
 
 VIEWS.perfil = async () => {
@@ -410,7 +413,7 @@ const MONTH_BG = [['#cfe0ea', '#e9eef2'], ['#f9cfdb', '#fde9e4'], ['#f7b3a4', '#
   ['#a9dfe2', '#e2f2d6'], ['#ffc98f', '#f9b3a6'], ['#f3c79a', '#ecc3cb'], ['#f5c08a', '#f7ddb0'], ['#cdd3d8', '#ead9cf'], ['#b7cfc6', '#f3cbc3']];
 
 // Una nota por carrera. Su color dice en qué punto está el corredor.
-const NOTE = { elegida: 'Te han elegido', pendiente: 'Solicitud enviada', puedes: 'Puedes solicitar', falta: 'Te falta marca', cerrada: 'No disponible', propia: 'Tu carrera' };
+const NOTE = { elegida: 'Te han elegido', aceptada: 'Plaza aceptada', pendiente: 'Solicitud enviada', puedes: 'Puedes solicitar', falta: 'Te falta marca', cerrada: 'No disponible', propia: 'Tu carrera' };
 const RANK = Object.keys(NOTE);
 
 async function calendarEvents() {
@@ -433,7 +436,7 @@ async function calendarEvents() {
     for (const o of offers) {
       const st = o.application?.status;
       if (o.application) seen.add(o.application.id);
-      add(o.race_id, o, st === 'elegida' || st === 'pendiente' ? st : st || o.filled >= o.spots ? 'cerrada' : o.eligible ? 'puedes' : 'falta', `#oferta?id=${o.id}`);
+      add(o.race_id, o, ['elegida', 'aceptada', 'pendiente'].includes(st) ? st : st || o.filled >= o.spots ? 'cerrada' : o.eligible ? 'puedes' : 'falta', `#oferta?id=${o.id}`);
     }
     // Las solicitudes a carreras pasadas ya no salen entre las ofertas, pero siguen en el calendario.
     for (const a of applications) if (!seen.has(a.id)) add(a.race_id, a, NOTE[a.status] ? a.status : 'cerrada', '#solicitudes');
@@ -611,8 +614,11 @@ const CLICK = {
   async resend() { await api('/email/send-code', { method: 'POST' }); toast('Código reenviado.'); },
   async checkweb() { const r = await api('/race/check-website', { method: 'POST' }); const was = ME.race.status; await refresh(); render(); toast(r.verified && was !== 'verificada' ? 'Web comprobada. ¡Carrera verificada!' : 'Web comprobada.'); },
   async keepweb() { await api('/race/website-pending', { method: 'DELETE' }); await refresh(); render(); toast('Web nueva descartada.'); },
-  async pick(el) { await api(`/race/applications/${el.dataset.pick}/pick`, { method: 'POST' }); render(); },
-  async unpick(el) { await api(`/race/applications/${el.dataset.unpick}/unpick`, { method: 'POST' }); render(); },
+  async pick(el) { await api(`/race/applications/${el.dataset.pick}/pick`, { method: 'POST' }); render(); toast('Elegida. Ahora tiene que aceptar la plaza.'); },
+  async unpick(el) {
+    if (el.dataset.accepted && !await ask('¿Deshacer la elección?', `${el.dataset.accepted} ya ha aceptado la plaza y la perderá.`, 'Deshacer elección')) return;
+    await api(`/race/applications/${el.dataset.unpick}/unpick`, { method: 'POST' }); render();
+  },
   async del(el) {
     if (!await ask('¿Retirar esta oferta?', 'Los corredores dejarán de verla y perderás sus solicitudes.', 'Retirar oferta')) return;
     await api(`/race/offers/${el.dataset.del}`, { method: 'DELETE' }); render(); toast('Oferta retirada.');
@@ -638,6 +644,11 @@ const CLICK = {
   async withdraw(el) {
     if (!await ask('¿Retirar tu solicitud?', 'La carrera dejará de verla.', 'Retirar solicitud')) return;
     await api(`/applications/${el.dataset.withdraw}`, { method: 'DELETE' }); render(); toast('Solicitud retirada.');
+  },
+  async accept(el) { await api(`/applications/${el.dataset.accept}/respond`, { body: { accept: true } }); render(); toast('Plaza aceptada.'); },
+  async reject(el) {
+    if (!await ask('¿Rechazar la plaza?', 'La carrera podrá elegir a otra persona y no podrás volver a solicitarla.', 'Rechazar plaza')) return;
+    await api(`/applications/${el.dataset.reject}/respond`, { body: { accept: false } }); render(); toast('Plaza rechazada.');
   },
   async review(el) {
     let note = '';

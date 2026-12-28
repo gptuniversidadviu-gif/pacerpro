@@ -5,7 +5,8 @@ const db = require('./db');
 const auth = require('./auth');
 const strava = require('./strava');
 const billing = require('./billing');
-const { sendMail } = require('./mailer');
+const mailer = require('./mailer');
+const { notify } = require('./notify');
 const { checkWebsite } = require('./sitecheck');
 const R = require('./rules');
 
@@ -146,7 +147,7 @@ async function sendEmailCode(user) {
   const code = String(crypto.randomInt(100000, 1000000));
   await db.q("UPDATE users SET email_code_hash = $1, email_code_expires = now() + interval '30 minutes' WHERE id = $2",
     [auth.sha(code), user.id]);
-  await sendMail({ to: user.email, subject: 'Tu código de PacerPro', text: `Tu código para verificar el correo en PacerPro es ${code}. Caduca en 30 minutos.` });
+  await mailer.sendMail({ to: user.email, subject: 'Tu código de PacerPro', text: `Tu código para verificar el correo en PacerPro es ${code}. Caduca en 30 minutos.` });
 }
 
 app.post('/api/email/send-code', auth.requireRole(), auth.rateLimit({ windowMs: 15 * 60e3, max: 5 }), h(async (req, res) => {
@@ -332,7 +333,7 @@ app.post('/api/race/offers', auth.requireRole('race'), h(async (req, res) => {
 
 app.get('/api/race/offers', auth.requireRole('race'), h(async (req, res) => {
   const race = await myRace(req.user);
-  const offers = await db.all('SELECT *, km::float, (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status = \'elegida\') AS filled FROM offers o WHERE race_id = $1 AND active ORDER BY created_at DESC', [race.id]);
+  const offers = await db.all('SELECT *, km::float, (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status IN (\'elegida\', \'aceptada\')) AS filled FROM offers o WHERE race_id = $1 AND active ORDER BY created_at DESC', [race.id]);
   // Para la carrera solo mostramos si el corredor cumple (comprobado por PacerPro), nunca sus tiempos ni actividades de Strava.
   const apps = await db.all(`SELECT a.id, a.offer_id, a.message, a.status, a.checked_at, a.created_at, u.name, r.city, r.club
                              FROM applications a JOIN users u ON u.id = a.user_id JOIN runners r ON r.user_id = a.user_id
@@ -354,18 +355,41 @@ async function raceApplication(req) {
   return a;
 }
 
+// Una plaza está ocupada desde que la carrera elige hasta que el corredor la rechaza.
+const TAKEN = "('elegida', 'aceptada')";
+// Bloquea la oferta para que dos cambios a la vez no ocupen más plazas de las que hay, y relee la solicitud.
+async function lockApplication(c, a) {
+  await c.query('SELECT 1 FROM offers WHERE id = $1 FOR UPDATE', [a.offer_id]);
+  const { rows } = await c.query('SELECT status FROM applications WHERE id = $1', [a.id]);
+  if (!rows[0]) throw new Bad('Solicitud no encontrada.', 404);
+  return rows[0].status;
+}
+// Al quedar una plaza libre, vuelven a entrar quienes no fueron seleccionados.
+const reopen = (c, offerId) => c.query("UPDATE applications SET status = 'pendiente' WHERE offer_id = $1 AND status = 'no seleccionada'", [offerId]);
+
 app.post('/api/race/applications/:id/pick', auth.requireRole('race'), h(async (req, res) => {
   const a = await raceApplication(req);
-  const { filled } = await db.one("SELECT count(*)::int AS filled FROM applications WHERE offer_id = $1 AND status = 'elegida'", [a.offer_id]);
-  if (filled >= a.spots) throw new Bad('Ya has cubierto todas las plazas.');
-  await db.q("UPDATE applications SET status = 'elegida' WHERE id = $1", [a.id]);
-  if (filled + 1 >= a.spots) await db.q("UPDATE applications SET status = 'no seleccionada' WHERE offer_id = $1 AND status = 'pendiente'", [a.offer_id]);
+  const discarded = await inTx(async (c) => {
+    need(await lockApplication(c, a) === 'pendiente', 'Esta solicitud ya no está pendiente. Recarga la página.');
+    const { rows: [{ filled }] } = await c.query(`SELECT count(*)::int AS filled FROM applications WHERE offer_id = $1 AND status IN ${TAKEN}`, [a.offer_id]);
+    need(filled < a.spots, 'Ya has cubierto todas las plazas.');
+    await c.query("UPDATE applications SET status = 'elegida' WHERE id = $1", [a.id]);
+    if (filled + 1 < a.spots) return [];
+    return (await c.query("UPDATE applications SET status = 'no seleccionada' WHERE offer_id = $1 AND status = 'pendiente' RETURNING id", [a.offer_id])).rows;
+  });
+  notify('elegida', [a.id]);
+  if (discarded.length) notify('no seleccionada', discarded.map((x) => x.id));
   res.json({ ok: true });
 }));
 
 app.post('/api/race/applications/:id/unpick', auth.requireRole('race'), h(async (req, res) => {
   const a = await raceApplication(req);
-  await db.q("UPDATE applications SET status = 'pendiente' WHERE offer_id = $1 AND (id = $2 OR status = 'no seleccionada')", [a.offer_id, a.id]);
+  await inTx(async (c) => {
+    need(['elegida', 'aceptada'].includes(await lockApplication(c, a)), 'Esta persona ya no tiene la plaza. Recarga la página.');
+    await c.query("UPDATE applications SET status = 'pendiente' WHERE id = $1", [a.id]);
+    await reopen(c, a.offer_id);
+  });
+  notify('deshecha', [a.id]);
   res.json({ ok: true });
 }));
 
@@ -428,7 +452,7 @@ app.post('/api/strava/disconnect', auth.requireRole('runner'), h(async (req, res
 
 // Ofertas visibles: carrera verificada, con suscripción activa o aún dentro de sus días gratis.
 const publicOffers = () => `SELECT o.*, o.km::float, r.name AS race_name, r.city, r.race_date, r.modality, ${LOGO_V},
-  (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status = 'elegida') AS filled,
+  (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id AND a.status IN ${TAKEN}) AS filled,
   (SELECT count(*)::int FROM applications a WHERE a.offer_id = o.id) AS applied
   FROM offers o JOIN races r ON r.id = o.race_id
   JOIN users ru ON ru.id = r.user_id LEFT JOIN subscriptions s ON s.user_id = r.user_id
@@ -465,10 +489,31 @@ app.post('/api/offers/:id/apply', auth.requireRole('runner'), h(async (req, res)
 }));
 
 app.get('/api/applications', auth.requireRole('runner'), h(async (req, res) => {
-  const rows = await db.all(`SELECT a.id, a.status, a.created_at, o.distance, o.km::float, o.dplus, o.target_s, r.id AS race_id, r.name AS race_name, r.city, r.race_date, r.modality, ${LOGO_V}
+  const rows = await db.all(`SELECT a.id, a.status, a.created_at, o.distance, o.km::float, o.dplus, o.target_s, r.id AS race_id, r.name AS race_name, r.city, r.race_date, r.modality, ${LOGO_V},
+                                (o.active AND r.race_date >= current_date) AS open
                                 FROM applications a JOIN offers o ON o.id = a.offer_id JOIN races r ON r.id = o.race_id
                                 WHERE a.user_id = $1 ORDER BY a.created_at DESC`, [req.user.id]);
   res.json({ applications: rows.map((a) => ({ ...a, logoUrl: logoUrl(a.race_id, a.logo_v) })) });
+}));
+
+// El corredor elegido acepta o rechaza la plaza; si ya la había aceptado, todavía puede avisar de que no irá.
+app.post('/api/applications/:id/respond', auth.requireRole('runner'), h(async (req, res) => {
+  need(typeof req.body.accept === 'boolean', 'Indica si aceptas o rechazas la plaza.');
+  const accept = req.body.accept;
+  const a = await db.one(`SELECT a.id, a.offer_id, (o.active AND r.race_date >= current_date) AS open FROM applications a
+                          JOIN offers o ON o.id = a.offer_id JOIN races r ON r.id = o.race_id
+                          WHERE a.id = $1 AND a.user_id = $2`, [int(req.params.id, 0, 2e9), req.user.id]);
+  if (!a) throw new Bad('Solicitud no encontrada.', 404);
+  need(a.open, 'La carrera ha retirado la oferta o ya ha pasado.');
+  const before = await inTx(async (c) => {
+    const status = await lockApplication(c, a);
+    need(status === 'elegida' || (status === 'aceptada' && !accept), 'Ya no puedes responder a esta plaza. Recarga la página.');
+    await c.query('UPDATE applications SET status = $1 WHERE id = $2', [accept ? 'aceptada' : 'rechazada', a.id]);
+    if (!accept) await reopen(c, a.offer_id);
+    return status;
+  });
+  notify(accept ? 'aceptada' : before === 'aceptada' ? 'baja' : 'rechazada', [a.id]);
+  res.json({ ok: true });
 }));
 
 app.delete('/api/applications/:id', auth.requireRole('runner'), h(async (req, res) => {

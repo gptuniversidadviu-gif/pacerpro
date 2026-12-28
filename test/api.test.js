@@ -10,6 +10,15 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   const db = require('../server/db');
   const site = require('../server/sitecheck');
   site.checkWebsite = async (w) => (w.includes('nueva') ? { ok: true } : { ok: false, error: 'No hemos encontrado el código en tu web.' });
+  const mails = [];
+  require('../server/mailer').sendMail = async (m) => { mails.push(m); return { sent: true }; };
+  // Los avisos salen después de responder: espera al que toca y comprueba que no hay más.
+  const mail = async (to, subject) => {
+    for (let i = 0; i < 100 && !mails.length; i++) await new Promise((ok) => setTimeout(ok, 10));
+    const m = mails.shift();
+    assert.equal(m?.to, to); assert.match(m.subject, subject);
+    return m;
+  };
   const auth = require('../server/auth');
   await db.q('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
@@ -111,9 +120,41 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   const apl = r.body.offers[0].applicants[0];
   assert.equal(apl.name, 'Lucía');
   assert.ok(!JSON.stringify(r.body).includes('elapsed'));
-  assert.equal((await race(`/race/applications/${apl.id}/pick`, {})).status, 200);
-  r = await runner('/applications');
-  assert.equal(r.body.applications[0].status, 'elegida');
+  // Otra persona que también cumple, para comprobar qué pasa con quien no es elegida.
+  assert.equal((await slow('/strava/demo', { level: 38 })).status, 200);
+  assert.equal((await slow(`/offers/${offerId}/apply`, {})).status, 201);
+  const act = (what) => race(`/race/applications/${apl.id}/${what}`, {});
+  const respond = (accept, who = runner) => who(`/applications/${apl.id}/respond`, { accept });
+  const status = async (who = runner) => (await who('/applications')).body.applications[0].status;
+  mails.length = 0;
+  assert.equal((await respond(true)).status, 400); // aún no la han elegido
+  assert.equal((await act('pick')).status, 200);
+  assert.equal((await act('pick')).status, 400);
+  assert.equal(await status(), 'elegida'); assert.equal(await status(slow), 'no seleccionada');
+  for (let i = 0; i < 100 && mails.length < 2; i++) await new Promise((ok) => setTimeout(ok, 10));
+  const got = mails.splice(0).map((m) => `${m.to}: ${m.subject}`).sort();
+  assert.deepEqual(got, ['lento@example.com: 10K Ribera ha cubierto sus plazas', 'lucia@example.com: 10K Ribera te ha elegido']);
+  // El corredor responde y la carrera recibe el correo.
+  assert.equal((await respond(true, slow)).status, 404);
+  assert.equal((await respond('no')).status, 400);
+  assert.equal((await respond(true)).status, 200);
+  assert.match((await mail('info@10kribera.es', /Lucía acepta la plaza/)).text, /liebre de 40:00 en 10 km/);
+  assert.equal((await respond(true)).status, 400);
+  assert.equal((await race('/race/offers')).body.offers[0].filled, 1);
+  assert.equal((await act('unpick')).status, 200);
+  await mail('lucia@example.com', /ha cambiado su elección/);
+  assert.equal(await status(slow), 'pendiente');
+  await act('pick'); await new Promise((ok) => setTimeout(ok, 100)); mails.length = 0;
+  await respond(true); await mail('info@10kribera.es', /acepta/);
+  assert.equal((await respond(false)).status, 200);
+  await mail('info@10kribera.es', /Lucía ya no puede ir/);
+  assert.equal(await status(), 'rechazada'); assert.equal(await status(slow), 'pendiente');
+  assert.equal((await race('/race/offers')).body.offers[0].filled, 0);
+  assert.equal((await act('pick')).status, 400); assert.equal((await act('unpick')).status, 400);
+  await db.q("UPDATE applications SET status = 'elegida' WHERE id = $1", [apl.id]);
+  assert.equal((await respond(false)).status, 200);
+  await mail('info@10kribera.es', /Lucía rechaza la plaza/);
+  assert.equal(mails.length, 0);
 
   // Logo de la carrera: solo imágenes reales, y los corredores lo reciben con la oferta.
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
