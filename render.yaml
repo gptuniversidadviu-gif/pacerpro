@@ -45,6 +45,9 @@ services:
         value: "365"
       - key: RUNNER_TRIAL_DAYS
         value: "0"
+      # Carreras y ofertas de prueba: "on" las crea al arrancar, "off" las borra.
+      - key: DEMO_DATA
+        value: "on"
 
 databases:
   - name: pacerpro-db

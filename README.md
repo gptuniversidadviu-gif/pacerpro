@@ -37,6 +37,10 @@ Abre http://localhost:3000. Sin `STRAVA_CLIENT_ID` la conexión con Strava es si
 
 Pruebas: `TEST_DATABASE_URL=postgres://.../pacerpro_test npm test` (borra esa base de datos).
 
+## Datos de prueba
+
+Al arrancar, el servidor crea 5 carreras inventadas con 12 ofertas (`server/demo.js`), todas con "(prueba)" en el nombre. Solo las crea una vez. Para borrarlas, junto con las solicitudes que hayan recibido, pon `DEMO_DATA=off` y reinicia.
+
 ## Strava
 
 1. Crea una app en https://www.strava.com/settings/api.
