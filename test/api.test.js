@@ -158,4 +158,19 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   // Sin JSON se rechaza (CSRF)
   const raw = await fetch(base + '/logout', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
   assert.equal(raw.status, 415);
+
+  // Datos de prueba: se crean una sola vez, se ven como corredor y se borran sin tocar lo demás.
+  const { syncDemo } = require('../server/demo');
+  const count = async () => (await db.one("SELECT count(*)::int AS n FROM offers o JOIN races r ON r.id = o.race_id WHERE r.name LIKE '%(prueba)'")).n;
+  const usersBefore = (await db.one('SELECT count(*)::int AS n FROM users')).n;
+  process.env.RACE_TRIAL_DAYS = '365';
+  await syncDemo(); await syncDemo();
+  assert.equal(await count(), 12);
+  r = await runner('/offers');
+  assert.equal(r.body.offers.filter((o) => o.race_name.endsWith('(prueba)')).length, 12);
+  process.env.DEMO_DATA = 'off';
+  await syncDemo();
+  delete process.env.DEMO_DATA;
+  assert.equal(await count(), 0);
+  assert.equal((await db.one('SELECT count(*)::int AS n FROM users')).n, usersBefore);
 });
