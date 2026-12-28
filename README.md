@@ -47,7 +47,15 @@ Se envía un correo con el código de confirmación de la cuenta y cuando cambia
 - A la carrera, cuando el corredor elegido acepta la plaza, la rechaza o avisa de que ya no puede ir.
 - Al corredor, cuando la carrera le elige, cubre las plazas con otras personas o deshace su elección.
 
-Sin clave, los correos solo se escriben en el log. Para enviarlos de verdad con [Brevo](https://www.brevo.com) pon `BREVO_API_KEY` y `MAIL_FROM` (un remitente verificado en Brevo). También funciona Resend con `RESEND_API_KEY`, pero sin dominio propio solo escribe a tu propia dirección. Los enlaces usan `BASE_URL` o, en Render, la dirección del servicio.
+Los enlaces usan `BASE_URL` o, en Render, la dirección del servicio. Sin configurar, los correos solo se escriben en el log. Para enviarlos:
+
+**Desde Gmail (pruebas, 100 destinatarios al día).**
+1. En https://script.google.com, con la cuenta que va a enviar, crea un proyecto, pega `correo/gmail.gs` y guarda.
+2. Ejecuta `configurar` y acepta los permisos. Llega un correo de prueba y la clave sale en el registro de ejecución.
+3. *Implementar > Nueva implementación > Aplicación web*, ejecutar como tú y acceso para cualquier persona. La dirección es pública, pero sin la clave no envía nada.
+4. En Render, pon la URL (acaba en `/exec`) en `GMAIL_SCRIPT_URL` y la clave en `GMAIL_SCRIPT_SECRET`.
+
+**Con Resend (cuando haya dominio propio).** Verifica el dominio en https://resend.com y pon `RESEND_API_KEY` y `MAIL_FROM` (`PacerPro <hola@tudominio.es>`). Sustituye a Gmail sin tocar el código.
 
 ## Strava
 
