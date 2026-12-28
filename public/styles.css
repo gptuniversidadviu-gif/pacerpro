@@ -213,7 +213,7 @@ span.logo.ruta{background:#0e5140}span.logo.pista{background:var(--red)}span.log
 .pin .logo{width:27px;height:27px;border-radius:6px;font-size:10px;box-shadow:none}
 .pin em{font-style:normal;font-weight:750;font-size:11.5px;line-height:1.12;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .more{position:absolute;right:3px;top:3px;font-size:13px;font-weight:800;color:var(--ink)}
-.n-puedes{background:#ffe27a}.n-elegida,.n-propia{background:#b4e3b0}.n-pendiente{background:#b2dbf2}.n-falta{background:#f9bccb}.n-cerrada{background:#d9dedb}
+.n-puedes{background:#ffe27a}.n-elegida,.n-aceptada,.n-propia{background:#b4e3b0}.n-pendiente{background:#b2dbf2}.n-falta{background:#f9bccb}.n-cerrada{background:#d9dedb}
 .key{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 16px}
 .key li,.tag{color:#123a30;font-size:14.5px;font-weight:700;line-height:1.2;padding:6px 10px;border-radius:3px}
 .item .tag{grid-column:2;justify-self:start}
