@@ -8,6 +8,8 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   process.env.DATABASE_URL = url;
   delete process.env.STRAVA_CLIENT_ID;
   const db = require('../server/db');
+  const site = require('../server/sitecheck');
+  site.checkWebsite = async (w) => (w.includes('nueva') ? { ok: true } : { ok: false, error: 'No hemos encontrado el código en tu web.' });
   const auth = require('../server/auth');
   await db.q('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
@@ -126,6 +128,49 @@ test('flujo completo carrera + corredor', { skip: !url && 'Define TEST_DATABASE_
   assert.equal(stored.type, 'image/png'); assert.equal(stored.data.toString('base64'), png);
   assert.equal((await race('/race/logo', {}, 'DELETE')).status, 200);
   assert.equal((await race('/me')).body.race.logoUrl, null);
+
+  // Mi cuenta: los datos se editan sin perder la verificación.
+  const edit = (over) => race('/race', { ...raceBody().race, contact: 'Ana Organiza', ...over }, 'PUT');
+  const me = async () => (await race('/me')).body;
+  assert.equal((await runner('/race', {}, 'PUT')).status, 403);
+  assert.equal((await edit({ name: '10K Ribera Nueva', contact: 'Ana Pérez' })).status, 200);
+  assert.equal((await me()).race.name, '10K Ribera Nueva'); assert.equal((await me()).user.name, 'Ana Pérez');
+  assert.equal((await runner('/offers')).body.offers[0].race_name, '10K Ribera Nueva');
+  assert.equal((await edit({ date: '2027-02-31' })).status, 400);
+  r = await edit({ distances: ['5K'] }); // hay una oferta activa de 10K
+  assert.equal(r.status, 400); assert.match(r.body.error, /10 km|10K/i);
+  // Una web nueva no vale hasta que se comprueba, y mientras tanto sigue la anterior.
+  assert.equal((await edit({ website: 'www.otra.es' })).body.websitePending, true);
+  let m = await me();
+  assert.equal(m.race.status, 'verificada'); assert.match(m.race.website, /10kribera/); assert.match(m.race.websitePending, /otra/);
+  assert.equal((await race('/race/check-website', {})).status, 422);
+  assert.match((await me()).race.website, /10kribera/);
+  await race('/race/website-pending', {}, 'DELETE');
+  assert.equal((await me()).race.websitePending, null);
+  // Otro CIF con correo y web del mismo dominio: sigue verificada.
+  assert.equal((await edit({ taxId: 'B12345674' })).body.review, false);
+  assert.equal((await me()).race.status, 'verificada');
+  await edit({ website: 'www.nueva.es' });
+  assert.equal((await race('/race/check-website', {})).status, 200);
+  m = await me();
+  assert.match(m.race.website, /nueva/); assert.equal(m.race.websitePending, null); assert.equal(m.race.status, 'verificada');
+  // Ahora el correo no es del dominio de la web: otro CIF exige revisión.
+  assert.equal((await edit({ website: 'www.nueva.es', taxId: 'B12345674' })).body.review, true);
+  assert.equal((await me()).race.status, 'pendiente');
+  assert.equal((await runner('/offers')).body.offers.length, 0);
+  // Sin verificar, una web nueva se cambia al momento y hay que comprobarla.
+  await edit({ website: 'www.tercera.es' });
+  m = await me();
+  assert.match(m.race.website, /tercera/); assert.equal(m.race.webVerified, false); assert.equal(m.race.websitePending, null);
+  await db.q("UPDATE races SET web_verified = TRUE, status = 'verificada'");
+
+  // La fecha se puede corregir al publicar y cambia en toda la carrera.
+  assert.equal((await race('/race/offers', { distance: '10K', target: '45:00', date: '2020-01-01' })).status, 400);
+  r = await race('/race/offers', { distance: '10K', target: '45:00', date: '2027-04-15' });
+  assert.equal(r.status, 201);
+  assert.equal((await me()).race.date, '2027-04-15');
+  assert.deepEqual((await runner('/offers')).body.offers.map((o) => o.race_date), ['2027-04-15', '2027-04-15']);
+  await race(`/race/offers/${r.body.id}`, {}, 'DELETE');
 
   // Si la carrera cancela la suscripción, sus ofertas dejan de verse.
   assert.equal((await race('/billing/portal', {})).status, 200);

@@ -70,6 +70,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h10"/>',
 };
+// La carrera ve «Verificación» hasta que está verificada; después, en su lugar, «Mi cuenta».
 const TABS = {
   race: [['verificacion', 'Verificación', 'check'], ['ofertas', 'Ofertas', 'flag'], ['calendario', 'Calendario', 'cal'], ['publicar', 'Publicar', 'plus'], ['suscripcion', 'Suscripción', 'card']],
   runner: [['ofertas', 'Ofertas', 'flag'], ['calendario', 'Calendario', 'cal'], ['solicitudes', 'Solicitudes', 'sent'], ['perfil', 'Perfil', 'user'], ['suscripcion', 'Suscripción', 'card']],
@@ -105,6 +106,7 @@ async function render() {
     return;
   }
   const tabs = [...(TABS[user.role] || [])];
+  if (user.role === 'race' && ME.race.status === 'verificada') tabs[0] = ['cuenta', 'Mi cuenta', 'user'];
   if (user.admin && user.role !== 'admin') tabs.push(...TABS.admin);
   const detail = r === 'oferta' && user.role === 'runner'; // ficha dentro de «Ofertas»
   const tab = detail ? 'ofertas' : tabs.some((t) => t[0] === r) ? r : tabs[0][0];
@@ -147,6 +149,7 @@ const STRAVA_MSG = {
 
 // ---------------- Formularios públicos ----------------
 
+const val = (v) => `value="${esc(v)}"`;
 const field = (id, label, attrs = '', extra = '') => `<div class="f"><label for="${id}">${label}</label><input id="${id}" name="${id}" ${attrs}>${extra}</div>`;
 const PLAIN = 'autocapitalize="none" spellcheck="false"';
 const errBox = '<p class="err" id="err" role="alert"></p>';
@@ -165,10 +168,11 @@ function loginView() {
   <p class="meta" style="margin-top:24px">¿Aún no tienes cuenta? <a href="#registro-corredor">Regístrate como corredor</a> o <a href="#registro-carrera">registra tu carrera</a>.</p></div>`;
 }
 
-function raceDistances(mod) {
+// Sin «marked» (registro) sale marcada la segunda distancia de la modalidad.
+function raceDistances(mod, marked) {
   const ds = MOD()[mod].distances;
   if (!ds.length) return '<p class="note">En trail cada oferta indica sus kilómetros y su desnivel.</p>';
-  return `<fieldset class="f"><legend>Distancias</legend><div class="pick">${ds.map((d, i) => `<label><input type="checkbox" name="dist" value="${d}" ${i === 1 ? 'checked' : ''}>${D()[d].name}</label>`).join('')}</div></fieldset>`;
+  return `<fieldset class="f"><legend>Distancias</legend><div class="pick">${ds.map((d, i) => `<label><input type="checkbox" name="dist" value="${d}" ${(marked ? marked.includes(d) : i === 1) ? 'checked' : ''}>${D()[d].name}</label>`).join('')}</div></fieldset>`;
 }
 
 function raceSignupView() {
@@ -205,6 +209,47 @@ const VIEWS = {};
 
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-11"/></svg>';
 
+const logoEdit = (r) => `<div class="logoedit">${logo(r.name, r.logoUrl, r.modality)}<div class="row"><label class="btn ghost">${r.logoUrl ? 'Cambiar logo' : 'Subir logo'}<input class="sr" type="file" accept="image/png,image/jpeg,image/webp" data-logo></label>${r.logoUrl ? '<button class="quiet" data-nologo>Quitar</button>' : ''}</div></div>`;
+
+// Cómo demostrar que una web es de la carrera.
+const webProof = (r, site) => `<p>Añade esta etiqueta en la portada de ${esc(site)}, dentro de &lt;head&gt;:</p>
+      <code class="tok">&lt;meta name="pacerpro-verificacion" content="${esc(r.webToken)}"&gt;</code>
+      <div class="row"><button type="button" data-checkweb>Comprobar mi web</button><button type="button" class="ghost" data-copy="${esc(`<meta name="pacerpro-verificacion" content="${r.webToken}">`)}">Copiar etiqueta</button></div>
+      <details><summary>Prefiero subir un archivo</summary><p>Sube /pacerpro-verificacion.txt a tu web con este texto dentro:</p><code class="tok" style="margin-top:8px">${esc(r.webToken)}</code></details>`;
+
+const raceData = (f) => {
+  const d = formData(f);
+  return { name: d.rname, city: d.city, date: d.date, modality: d.modality, distances: [...f.querySelectorAll('[name=dist]:checked')].map((x) => x.value), organizer: d.organizer, taxId: d.taxId, website: d.website };
+};
+
+function accountForm(r, u) {
+  const req = 'required autocomplete="off"';
+  return `<form data-form="account">
+   <fieldset><legend>La carrera</legend><div>
+    ${field('rname', 'Nombre de la carrera', `${req} ${val(r.name)}`)}
+    <div class="grid2">${field('city', 'Ciudad', `${req} ${val(r.city)}`)}${field('date', 'Fecha', `type="date" required ${val(r.date)}`)}</div>
+    <div class="f" role="radiogroup" aria-labelledby="modL"><label id="modL">Modalidad</label><div class="pick">${Object.entries(MOD()).map(([k, m]) => `<label class="${k}"><input type="radio" name="modality" value="${k}" ${k === r.modality ? 'checked' : ''}>${m.name}</label>`).join('')}</div></div>
+    <div id="dists">${raceDistances(r.modality, r.distances)}</div>
+    ${field('website', 'Web oficial de la carrera', `${req} inputmode="url" ${PLAIN} ${val(r.websitePending || r.website)}`, r.status === 'verificada' ? '<p class="note">Si la cambias, te pediremos que demuestres que la nueva es tuya.</p>' : '')}</div></fieldset>
+   <fieldset><legend>Organizador</legend><div class="grid2">
+    ${field('organizer', 'Entidad organizadora', `${req} ${val(r.organizer)}`)}${field('taxId', 'CIF o NIF', `${req} ${PLAIN} ${val(r.taxId)}`)}</div></fieldset>
+   <fieldset><legend>Persona de contacto</legend><div>
+    ${field('name', 'Nombre y apellidos', `required autocomplete="name" ${val(u.name)}`)}
+    <p class="meta">Usuario: ${esc(u.username)}<br>Correo: ${esc(u.email)}</p></div></fieldset>
+   <p class="err" role="alert"></p><button type="submit">Guardar cambios</button></form>`;
+}
+
+VIEWS.cuenta = async () => {
+  const r = ME.race;
+  return `<section class="auth"><h1>Mi cuenta</h1><p class="fit ok">Carrera verificada</p>
+   ${logoEdit(r)}
+   ${r.websitePending ? `<div class="card"><div class="in"><h2>Comprueba tu web nueva</h2>
+    <p>Hasta entonces sigue valiendo ${esc(r.website)} y tus ofertas no cambian.</p>
+    <div class="proof">${webProof(r, r.websitePending)}</div>
+    <button class="quiet out" data-keepweb>Descartar la web nueva</button></div></div>` : ''}
+   ${accountForm(r, ME.user)}</section>`;
+};
+
 VIEWS.verificacion = async () => {
   const r = ME.race, u = ME.user;
   let n = 0;
@@ -212,21 +257,19 @@ VIEWS.verificacion = async () => {
   const status = { verificada: ['ok', 'Carrera verificada. Ya puedes publicar ofertas.'], pendiente: ['', 'Completa los pasos pendientes para publicar ofertas.'], rechazada: ['no', 'Verificación rechazada.'] }[r.status];
   const dists = r.distances.map((d) => esc(D()[d]?.name || d)).join(', ');
   return `<div class="split"><section><h1>${esc(r.name)}</h1>
-   <div class="logoedit">${logo(r.name, r.logoUrl, r.modality)}<div class="row"><label class="btn ghost">${r.logoUrl ? 'Cambiar logo' : 'Subir logo'}<input class="sr" type="file" accept="image/png,image/jpeg,image/webp" data-logo></label>${r.logoUrl ? '<button class="quiet" data-nologo>Quitar</button>' : ''}</div></div>
+   ${logoEdit(r)}
    <p class="meta">${esc(MOD()[r.modality].name)}${dists ? `, ${dists}` : ''}<br>${esc(r.city)}, ${fdate(r.date)}</p>
    <div class="st ${status[0]}" style="margin-top:18px">${status[1]}${r.reviewNote ? ' ' + esc(r.reviewNote) : ''}</div>
    <ol class="steps">
     ${step(true, 'CIF o NIF válido', `<p class="meta">${esc(r.organizer)}, ${esc(r.taxId)}</p>`)}
     ${step(u.emailVerified, u.emailVerified ? 'Correo confirmado' : 'Confirma tu correo', u.emailVerified ? `<p class="meta">${esc(u.email)}</p>` : `<p>Te hemos enviado un código a ${esc(u.email)}.</p>
       <form data-form="email-code"><div class="code"><div class="f"><label for="code">Código de 6 cifras</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div><button type="submit">Confirmar</button><button type="button" class="quiet" data-resend>Reenviar código</button></div>${errBox}</form>`)}
-    ${step(r.webVerified, r.webVerified ? 'Web oficial comprobada' : 'Demuestra que la web es tuya', r.webVerified ? `<p class="meta">${esc(r.website)}</p>` : `<p>Añade esta etiqueta en la portada de ${esc(r.website)}, dentro de &lt;head&gt;:</p>
-      <code class="tok">&lt;meta name="pacerpro-verificacion" content="${esc(r.webToken)}"&gt;</code>
-      <div class="row"><button type="button" data-checkweb>Comprobar mi web</button><button type="button" class="ghost" data-copy="${esc(`<meta name="pacerpro-verificacion" content="${r.webToken}">`)}">Copiar etiqueta</button></div>
-      <details><summary>Prefiero subir un archivo</summary><p>Sube /pacerpro-verificacion.txt a tu web con este texto dentro:</p><code class="tok" style="margin-top:8px">${esc(r.webToken)}</code></details>`)}
+    ${step(r.webVerified, r.webVerified ? 'Web oficial comprobada' : 'Demuestra que la web es tuya', r.webVerified ? `<p class="meta">${esc(r.website)}</p>` : webProof(r, r.website))}
     ${step(r.status === 'verificada', r.status === 'verificada' ? 'Revisión terminada' : 'Revisión', r.status === 'verificada' ? '' : `<p class="meta">${r.emailMatchesWebsite
     ? 'Será automática, porque tu correo es del dominio de la web.'
     : 'El equipo de PacerPro la hará a mano en 1 o 2 días, porque tu correo no es del dominio de la web.'}</p>`)}
-   </ol></section>
+   </ol>
+   <details class="auth"><summary>Corregir mis datos</summary>${accountForm(r, u)}</details></section>
    <section class="side">${r.status === 'verificada' ? '<h2>Todo listo</h2><p>Publica el ritmo que necesitas.</p><div><a class="btn" href="#publicar">Publicar oferta</a></div>'
     : '<details><summary>Por qué pedimos estos datos</summary><p>Los corredores van a viajar y a correr para ti. Así saben que la carrera existe y que quien la registra la organiza.</p></details>'}</section></div>`;
 };
@@ -258,11 +301,13 @@ VIEWS.publicar = async () => {
   const r = ME.race;
   if (r.status !== 'verificada') return `<h1>Publicar oferta</h1>${empty('Podrás publicar ofertas cuando tu carrera esté verificada.', '#verificacion', 'Ver verificación')}`;
   const trail = r.modality === 'trail';
+  const { offers } = await api('/race/offers');
   const num = (id, label, attrs) => field(id, label, `type="number" inputmode="numeric" autocomplete="off" ${attrs}`);
   const dist = trail
     ? `${field('km', 'Distancia (km)', 'type="number" inputmode="decimal" min="3" max="200" step="0.1" value="21" required')}${num('dplus', 'Desnivel positivo (m)', 'min="0" step="10" value="1000"')}`
     : `<div class="f"><label for="distance">Distancia</label><select id="distance" name="distance">${r.distances.map((d) => `<option value="${d}">${esc(D()[d].name)}</option>`).join('')}</select></div>`;
   return `<h1>Publicar oferta</h1>${subBanner('publicar ofertas')}<div class="split"><form data-form="offer">
+    ${field('date', 'Fecha de la carrera', `type="date" required min="${new Date().toISOString().slice(0, 10)}" ${val(r.date)} aria-describedby="dateN"`, `<p class="note" id="dateN">Cámbiala si no es correcta.${offers.length ? ' También cambiará en las ofertas que ya tienes publicadas.' : ''}</p>`)}
     <div class="grid2">${dist}
     ${field('target', 'Tiempo objetivo', 'autocomplete="off" placeholder="40:00 o 1:30:00…" value="' + (trail ? '2:30:00' : '40:00') + '" required')}
     ${num('margin', 'Margen extra exigido (segundos)', 'min="0" step="15" value="0"')}
@@ -285,7 +330,7 @@ function pubPreview() {
   if (!p || !f) return;
   const t = parseTime(f.target.value), r = ME.race;
   if (!t) { $('card').innerHTML = ''; p.textContent = 'Escribe un tiempo como 40:00 o 1:30:00.'; return; }
-  const o = { modality: r.modality, distance: f.km ? 'trail' : f.distance.value, km: f.km ? Number(f.km.value) : 0, dplus: f.dplus ? Number(f.dplus.value || 0) : 0, target_s: t, eur: Number(f.eur.value) || 0, nights: Number(f.nights.value) || 0, extras: f.extras.value, notes: f.notes.value, spots: Number(f.spots.value) || 1, race_name: r.name, city: r.city, race_date: r.date, logoUrl: r.logoUrl };
+  const o = { modality: r.modality, distance: f.km ? 'trail' : f.distance.value, km: f.km ? Number(f.km.value) : 0, dplus: f.dplus ? Number(f.dplus.value || 0) : 0, target_s: t, eur: Number(f.eur.value) || 0, nights: Number(f.nights.value) || 0, extras: f.extras.value, notes: f.notes.value, spots: Number(f.spots.value) || 1, race_name: r.name, city: r.city, race_date: f.date.value || r.date, logoUrl: r.logoUrl };
   $('card').innerHTML = `<div class="rows"><div class="item">${rowBody(o)}</div></div>`;
   const km = f.km ? o.km + o.dplus / 100 : D()[o.distance].km;
   const lim = t - (Number(f.margin.value) || 0), s = Math.round(lim / km);
@@ -510,15 +555,28 @@ async function sendLogo(file) {
   await api('/race/logo', { method: 'PUT', body: { data: c.toDataURL('image/jpeg', 0.9).split(',')[1] } });
 }
 
+// Solo el logo, para no perder lo que haya a medias en el formulario.
+const redrawLogo = () => { const el = document.querySelector('.logoedit'); if (el) el.outerHTML = logoEdit(ME.race); };
+
 const SUBMIT = {
   async login(f) { await api('/login', { body: formData(f) }); await refresh(); go('#'); },
   async 'race-signup'(f) {
     const d = formData(f);
-    await api('/register/race', { body: { ...d, race: { name: d.rname, city: d.city, date: d.date, modality: d.modality, distances: [...f.querySelectorAll('[name=dist]:checked')].map((x) => x.value), organizer: d.organizer, taxId: d.taxId, website: d.website } } });
+    await api('/register/race', { body: { ...d, race: raceData(f) } });
     let msg = 'Cuenta creada. Te hemos enviado un código al correo.';
     const file = f.querySelector('#logo').files[0];
     if (file) await sendLogo(file).catch(() => { msg = 'Cuenta creada, pero no se pudo subir el logo. Prueba otra vez desde aquí.'; });
     await refresh(); go('#verificacion'); toast(msg);
+  },
+  async account(f) {
+    const d = raceData(f), r = ME.race, u = ME.user;
+    const newId = d.taxId.toUpperCase().replace(/[\s.-]/g, '') !== r.taxId;
+    if (r.status === 'verificada' && newId && !(r.webVerified && u.emailVerified && r.emailMatchesWebsite)
+      && !await ask('¿Cambiar el CIF o NIF?', 'Tendremos que revisar tu carrera otra vez. Hasta entonces los corredores no verán tus ofertas.', 'Cambiar y revisar')) return;
+    const s = await api('/race', { method: 'PUT', body: { ...d, contact: f.querySelector('#name').value } });
+    await refresh(); await render();
+    if (s.websitePending || s.review) scrollTo(0, 0);
+    toast(s.review ? 'Datos guardados. Revisaremos tu carrera otra vez.' : s.websitePending ? 'Datos guardados. Falta comprobar la web nueva.' : 'Datos guardados.');
   },
   async 'runner-signup'(f) { await api('/register/runner', { body: formData(f) }); await refresh(); go('#perfil'); toast('Cuenta creada. Ahora conecta tu Strava.'); },
   async 'email-code'(f) { await api('/email/verify', { body: formData(f) }); await refresh(); render(); toast('Correo confirmado.'); },
@@ -538,7 +596,7 @@ document.addEventListener('input', (e) => { if (e.target.closest('[data-form=off
 document.addEventListener('change', async (e) => {
   if (e.target.name === 'modality') $('dists').innerHTML = raceDistances(e.target.value);
   if (e.target.matches('[data-logo]') && e.target.files[0]) {
-    try { await sendLogo(e.target.files[0]); await refresh(); render(); toast('Logo guardado.'); } catch (err) { toast(err.message); }
+    try { await sendLogo(e.target.files[0]); await refresh(); redrawLogo(); toast('Logo guardado.'); } catch (err) { toast(err.message); }
   }
 });
 
@@ -547,11 +605,12 @@ const CLICK = {
   async copy(el) { await navigator.clipboard.writeText(el.dataset.copy); toast('Etiqueta copiada.'); },
   async nologo() {
     if (!await ask('¿Quitar el logo?', 'En tus ofertas saldrán las iniciales de la carrera.', 'Quitar logo')) return;
-    await api('/race/logo', { method: 'DELETE' }); await refresh(); render(); toast('Logo quitado.');
+    await api('/race/logo', { method: 'DELETE' }); await refresh(); redrawLogo(); toast('Logo quitado.');
   },
   async logout() { await api('/logout', { method: 'POST' }); await refresh(); go('#'); },
   async resend() { await api('/email/send-code', { method: 'POST' }); toast('Código reenviado.'); },
-  async checkweb() { const r = await api('/race/check-website', { method: 'POST' }); await refresh(); render(); toast(r.verified ? 'Web comprobada. ¡Carrera verificada!' : 'Web comprobada.'); },
+  async checkweb() { const r = await api('/race/check-website', { method: 'POST' }); const was = ME.race.status; await refresh(); render(); toast(r.verified && was !== 'verificada' ? 'Web comprobada. ¡Carrera verificada!' : 'Web comprobada.'); },
+  async keepweb() { await api('/race/website-pending', { method: 'DELETE' }); await refresh(); render(); toast('Web nueva descartada.'); },
   async pick(el) { await api(`/race/applications/${el.dataset.pick}/pick`, { method: 'POST' }); render(); },
   async unpick(el) { await api(`/race/applications/${el.dataset.unpick}/unpick`, { method: 'POST' }); render(); },
   async del(el) {

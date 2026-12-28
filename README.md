@@ -13,6 +13,8 @@ Las carreras populares (ruta, pista y trail) publican las liebres que necesitan 
 3. Demuestran que controlan la web: ponen `<meta name="pacerpro-verificacion" content="CÓDIGO">` en la portada o suben `/pacerpro-verificacion.txt`.
 4. Si el correo es del mismo dominio que la web, se verifican solas. Si no, un administrador (`ADMIN_EMAILS`) las revisa en "Carreras por revisar".
 
+Cuando la carrera está verificada, el menú «Verificación» pasa a ser «Mi cuenta», donde edita sus datos (nombre, ciudad, fecha, modalidad, distancias, web, organizador, contacto y logo). Una web nueva no sustituye a la anterior hasta que se comprueba (`races.website_pending`). Si cambia el CIF/NIF, la carrera vuelve a revisión, salvo que su correo sea del dominio de la web comprobada. La fecha también se puede corregir al publicar una oferta y vale para toda la carrera.
+
 El logo de la carrera es opcional (JPG, PNG o WebP). El navegador lo reduce a 256 px y se guarda en la base de datos (`race_logos`). Sin logo, la lista de ofertas muestra las iniciales.
 
 **Corredores.** Se registran con nombre, usuario, correo, contraseña y el enlace a su perfil de Strava. Después conectan Strava (OAuth): la cuenta autorizada tiene que ser la del enlace. Importamos sus actividades del último año marcadas como *Carrera* y comprobamos cada oferta:

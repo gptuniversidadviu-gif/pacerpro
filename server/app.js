@@ -73,9 +73,10 @@ async function inTx(fn) {
 
 const signupLimit = auth.rateLimit({ windowMs: 15 * 60e3, max: 20 });
 
-app.post('/api/register/race', signupLimit, h(async (req, res) => {
-  const a = validAccount(req.body);
-  const r = req.body.race || {};
+const validDate = (s) => { const d = new Date(s); return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(d) && d.toISOString().startsWith(s); };
+
+// Datos de la carrera, comunes al registro y a «Mi cuenta».
+function raceFromBody(r) {
   const race = {
     name: str(r.name, 120), city: str(r.city, 80), date: str(r.date, 10), modality: str(r.modality, 10),
     organizer: str(r.organizer, 120), taxId: str(r.taxId, 15).toUpperCase().replace(/[\s.-]/g, ''),
@@ -83,7 +84,7 @@ app.post('/api/register/race', signupLimit, h(async (req, res) => {
   };
   need(race.name.length >= 3, 'Escribe el nombre de la carrera.');
   need(race.city.length >= 2, 'Escribe la ciudad.');
-  need(/^\d{4}-\d{2}-\d{2}$/.test(race.date) && !isNaN(new Date(race.date)), 'La fecha no es válida.');
+  need(validDate(race.date), 'La fecha no es válida.');
   need(R.MODALITIES[race.modality], 'Elige la modalidad: ruta, pista o trail.');
   const allowed = R.MODALITIES[race.modality].distances;
   race.distances = [...new Set((Array.isArray(r.distances) ? r.distances : []).map(String))].filter((d) => allowed.includes(d));
@@ -91,6 +92,12 @@ app.post('/api/register/race', signupLimit, h(async (req, res) => {
   need(race.organizer.length >= 2, 'Escribe la entidad organizadora.');
   need(R.validTaxId(race.taxId), 'El CIF o NIF del organizador no es válido. Revisa la letra de control.');
   need(race.website, 'Escribe la web oficial de la carrera.');
+  return race;
+}
+
+app.post('/api/register/race', signupLimit, h(async (req, res) => {
+  const a = validAccount(req.body);
+  const race = raceFromBody(req.body.race || {});
 
   const user = await inTx(async (c) => {
     const u = await createUser(c, 'race', a);
@@ -164,7 +171,7 @@ const logoUrl = (raceId, v) => (v ? `/api/races/${raceId}/logo?v=${v}` : null);
 
 const raceView = (r) => r && {
   id: r.id, name: r.name, city: r.city, date: r.race_date instanceof Date ? r.race_date.toISOString().slice(0, 10) : r.race_date,
-  modality: r.modality, distances: r.distances, organizer: r.organizer, taxId: r.tax_id, website: r.website,
+  modality: r.modality, distances: r.distances, organizer: r.organizer, taxId: r.tax_id, website: r.website, websitePending: r.website_pending,
   logoUrl: logoUrl(r.id, r.logo_v), webToken: r.web_token, webVerified: r.web_verified, status: r.status, reviewNote: r.review_note,
 };
 
@@ -204,11 +211,50 @@ const myRace = (u) => db.one('SELECT * FROM races WHERE user_id = $1', [u.id]);
 
 app.post('/api/race/check-website', auth.requireRole('race'), auth.rateLimit({ windowMs: 10 * 60e3, max: 10 }), h(async (req, res) => {
   const race = await myRace(req.user);
-  const r = await checkWebsite(race.website, race.web_token);
+  const website = race.website_pending || race.website;
+  const r = await checkWebsite(website, race.web_token);
   if (!r.ok) return res.status(422).json({ error: r.error });
-  await db.q('UPDATE races SET web_verified = TRUE WHERE id = $1', [race.id]);
+  // Solo vale para la web que se ha comprobado, por si la cambian mientras tanto.
+  const done = await db.q(`UPDATE races SET website = $2, website_pending = NULL, web_verified = TRUE
+                           WHERE id = $1 AND COALESCE(website_pending, website) = $2`, [race.id, website]);
+  if (!done.rowCount) throw new Bad('Has cambiado la web mientras la comprobábamos. Vuelve a intentarlo.', 409);
   const auto = await tryAutoVerify(req.user.id);
   res.json({ ok: true, verified: auto });
+}));
+
+// «Mi cuenta»: la carrera cambia sus datos sin perder la verificación, salvo lo que esta demostraba:
+// - Una web nueva no sustituye a la comprobada hasta que se comprueba.
+// - Un CIF/NIF nuevo se revisa otra vez (solo, si correo y web coinciden; si no, un administrador).
+app.put('/api/race', auth.requireRole('race'), h(async (req, res) => {
+  const contact = str(req.body.contact, 100);
+  need(contact.length >= 2, 'Escribe tu nombre.');
+  const n = raceFromBody(req.body);
+  const out = await inTx(async (c) => {
+    const { rows: [race] } = await c.query('SELECT * FROM races WHERE user_id = $1 FOR UPDATE', [req.user.id]);
+    const { rows: offers } = await c.query('SELECT DISTINCT distance FROM offers WHERE race_id = $1 AND active', [race.id]);
+    const orphan = offers.find((o) => (o.distance === 'trail' ? n.modality !== 'trail' : !n.distances.includes(o.distance)));
+    need(!orphan, `Tienes ofertas activas de ${orphan && (R.DISTANCES[orphan.distance]?.name || 'trail')}. Retíralas antes de quitar esa distancia.`);
+
+    const newWeb = n.website !== race.website;
+    const review = race.status === 'verificada' && n.taxId !== race.tax_id
+      && !(race.web_verified && req.user.email_verified && R.emailMatchesWebsite(req.user.email, race.website));
+    const status = review ? 'pendiente' : race.status;
+    const wait = newWeb && status === 'verificada'; // sigue valiendo la web anterior
+    await c.query(`UPDATE races SET name=$2, city=$3, race_date=$4, modality=$5, distances=$6, organizer=$7, tax_id=$8,
+                     website=$9, website_pending=$10, web_verified=$11, status=$12, review_note=$13, verified_at=$14 WHERE id=$1`,
+    [race.id, n.name, n.city, n.date, n.modality, n.distances, n.organizer, n.taxId,
+      wait ? race.website : n.website, wait ? n.website : null, race.web_verified && (wait || !newWeb), status,
+      review ? 'Ha cambiado el CIF o NIF del organizador.' : race.review_note, review ? null : race.verified_at]);
+    await c.query('UPDATE users SET name = $1 WHERE id = $2', [contact, req.user.id]);
+    return { review, websitePending: wait };
+  });
+  res.json({ ok: true, ...out });
+}));
+
+// Descarta la web nueva y se queda con la que ya estaba comprobada.
+app.delete('/api/race/website-pending', auth.requireRole('race'), h(async (req, res) => {
+  await db.q('UPDATE races SET website_pending = NULL WHERE user_id = $1', [req.user.id]);
+  res.json({ ok: true });
 }));
 
 // Solo imágenes de mapa de bits, reconocidas por su contenido (un SVG podría llevar código).
@@ -268,10 +314,20 @@ app.post('/api/race/offers', auth.requireRole('race'), h(async (req, res) => {
   if (race.status !== 'verificada') throw new Bad('Tu carrera tiene que estar verificada para publicar ofertas.', 403);
   await needSubscription(req.user, 'publicar ofertas');
   const o = offerFromBody(req.body, race);
-  const row = await db.one(`INSERT INTO offers (race_id, distance, km, dplus, target_s, margin_s, spots, nights, eur, extras, notes)
-                            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-  [race.id, o.distance, o.km, o.dplus, o.target_s, o.margin_s, o.spots, o.nights, o.eur, o.extras, o.notes]);
-  res.status(201).json({ id: row.id });
+  // La fecha es de la carrera: si la corrigen al publicar, cambia en todas sus ofertas.
+  const date = req.body.date === undefined ? null : str(req.body.date, 10);
+  if (date !== null) {
+    need(validDate(date), 'La fecha no es válida.');
+    need(date >= new Date().toISOString().slice(0, 10), 'La fecha de la carrera ya ha pasado. Cámbiala para publicar la oferta.');
+  }
+  const id = await inTx(async (c) => {
+    if (date) await c.query('UPDATE races SET race_date = $1 WHERE id = $2', [date, race.id]);
+    const { rows } = await c.query(`INSERT INTO offers (race_id, distance, km, dplus, target_s, margin_s, spots, nights, eur, extras, notes)
+                                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    [race.id, o.distance, o.km, o.dplus, o.target_s, o.margin_s, o.spots, o.nights, o.eur, o.extras, o.notes]);
+    return rows[0].id;
+  });
+  res.status(201).json({ id });
 }));
 
 app.get('/api/race/offers', auth.requireRole('race'), h(async (req, res) => {
