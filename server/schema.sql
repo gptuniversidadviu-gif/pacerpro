@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS races (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Web nueva de una carrera ya verificada, hasta que se comprueba que es suya.
+ALTER TABLE races ADD COLUMN IF NOT EXISTS website_pending TEXT;
+
 -- Aparte de races para no cargar la imagen en cada consulta.
 CREATE TABLE IF NOT EXISTS race_logos (
   race_id    INTEGER PRIMARY KEY REFERENCES races(id) ON DELETE CASCADE,
