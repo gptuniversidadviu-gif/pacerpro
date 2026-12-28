@@ -290,6 +290,9 @@ details p+p,details ul{margin-top:10px}
 
 /* Formularios */
 .auth{max-width:600px;margin-inline:auto}
+.auth .card,details.auth{margin-block:20px}
+details.auth{margin-inline:0}
+.proof{display:grid;gap:12px;overflow-wrap:anywhere}
 .auth h1+.meta{margin-top:10px}
 .auth form{margin-top:24px}
 .auth form>fieldset{margin-bottom:16px;padding-top:20px;border-top:1px solid var(--line)}
